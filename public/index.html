@@ -1,0 +1,1144 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Baja Course Scans</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: full-bleed 3D canvas with a docked instrument panel (right on desktop, below on phones). */
+:root {
+  --ground: #e4e8e6;      /* canvas: overcast field */
+  --panel: #f6f7f5;
+  --ink: #1d2523;
+  --muted: #5d6a66;
+  --rule: #c9d1ce;
+  --cone: #e8590c;        /* course-marker orange: SLAM path */
+  --gps: #2f6fd0;         /* raw GNSS fixes */
+  --ins: #b4232c;         /* onboard INS solution */
+  --chip: #e2e7e4;
+  --good: #2e7d4f;
+  --run2: #127a8a;        /* second day's walk */
+  --both: #8e9a95;        /* surface seen on both days */
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --ground: #101614; --panel: #171e1c; --ink: #e3e9e6; --muted: #93a19c; --rule: #2c3633;
+  --cone: #ff7a29; --gps: #6aa5ff; --ins: #ff5b63; --chip: #222b28; --good: #5cc98a; --run2: #3fc2d6; --both: #c9d3cf; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --ground: #101614; --panel: #171e1c; --ink: #e3e9e6; --muted: #93a19c; --rule: #2c3633;
+  --cone: #ff7a29; --gps: #6aa5ff; --ins: #ff5b63; --chip: #222b28; --good: #5cc98a; --run2: #3fc2d6; --both: #c9d3cf; color-scheme: dark }
+[hidden], .race .scanOnly { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--ground); color: var(--ink); font: 14px/1.5 var(--font-body); margin: 0; }
+.app { display: grid; grid-template-columns: 1fr minmax(300px, 360px); height: 100%; }
+.stage { position: relative; min-width: 0; min-height: 0; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.panel { background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; min-width: 0;
+  padding-block: 18px 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px; }
+h1 { font: 700 30px/1 var(--font-display); letter-spacing: .01em; margin: 0; text-transform: uppercase; text-wrap: balance; }
+.kicker { font: 500 11px/1.2 var(--font-data); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.sites { display: flex; flex-wrap: wrap; gap: 6px; }
+.sites button, .seg button, .views button { font: 500 13px/1 var(--font-body); color: var(--ink); background: var(--chip);
+  border: 1px solid var(--rule); border-radius: 4px; padding: 7px 10px; cursor: pointer; }
+.sites button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--cone); outline-offset: 2px; }
+.sub { color: var(--muted); margin: 4px 0 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+.stat { background: var(--panel); padding: 8px 10px; }
+.stat b { display: block; font: 600 22px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.stat span { font: 400 11px/1.2 var(--font-data); color: var(--muted); letter-spacing: .04em; }
+section { display: flex; flex-direction: column; gap: 8px; }
+section > h2 { font: 600 15px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; margin: 0; color: var(--muted); }
+.seg { display: flex; gap: 4px; flex-wrap: wrap; }
+.layers label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.swatch { width: 18px; height: 3px; border-radius: 2px; flex: none; }
+.swatch.inline { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 6px; }
+.timeline { display: flex; align-items: center; gap: 10px; }
+.timeline input { flex: 1; min-width: 0; accent-color: var(--cone); }
+#clock { font: 500 13px var(--font-data); font-variant-numeric: tabular-nums; min-width: 5.2em; text-align: right; }
+#play { font: 600 13px var(--font-body); background: var(--cone); color: #fff; border: 0; border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font: 12px/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 6px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; white-space: normal; }
+th { font-weight: 500; color: var(--muted); }
+tr.best td { color: var(--good); font-weight: 500; }
+.note { color: var(--muted); font-size: 12.5px; margin: 0; max-width: 62ch; }
+.overlay { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
+.overlay button { font: 500 12px var(--font-body); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; padding: 6px 9px; cursor: pointer; }
+.legend { position: absolute; right: 12px; top: 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 6px 8px; font: 11px var(--font-data); color: var(--muted); }
+.legend .bar { width: 140px; height: 8px; border-radius: 2px; margin: 4px 0 2px; }
+.legend .ends { display: flex; justify-content: space-between; }
+#status { position: absolute; inset: 0; display: grid; place-items: center; font: 500 13px var(--font-data); color: var(--muted); pointer-events: none; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--ink); border-radius: 5px; overflow: hidden; }
+.modes button { font: 600 14px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; padding: 9px 8px; border: 0; background: var(--panel); color: var(--ink); cursor: pointer; }
+.modes button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+/* race HUD: dash-style readouts over the canvas */
+.hud { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px;
+  padding: 10px 12px; display: grid; grid-template-columns: auto auto; gap: 4px 16px; align-items: end; font: 11px var(--font-data); color: var(--muted); max-width: calc(100% - 24px); }
+.hud .big { font: 700 44px/0.9 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.hud .val { font: 600 18px/1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.corners { display: grid; grid-template-columns: repeat(2, 22px); gap: 4px 10px; justify-content: start; }
+.corner { position: relative; width: 22px; height: 40px; border: 1px solid var(--rule); border-radius: 3px; background: var(--chip); overflow: hidden; }
+.corner i { position: absolute; left: 0; right: 0; background: var(--cone); }
+.corner::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--muted); }
+.corner span { position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; font-size: 9px; color: var(--ink); }
+@media (max-width: 760px) { .race .legend { display: none; } .hud .big { font-size: 34px; } }
+tr.lap { cursor: pointer; }
+.src { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; border: 1px solid currentColor; }
+.src.measured { color: var(--good); } .src.derived { color: var(--gps); } .src.assumed { color: var(--cone); } .src.none { color: var(--muted); }
+#srcTable td { white-space: normal; vertical-align: top; } #srcTable td:last-child { color: var(--muted); } .others { font-size: 12px; color: var(--muted); } .others a { color: var(--cone); } tr.lap td.muted { color: var(--muted); font-style: italic; }
+.picker { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--chip); }
+.picker label { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 8px; }
+.picker span { font: 600 11px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.picker select { font: 500 14px var(--font-body); color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 10px; min-width: 0; width: 100%; }
+.venues { display: flex; flex-direction: column; gap: 10px; }
+.venue { display: grid; grid-template-columns: 1fr; gap: 5px; }
+.venue h3 { margin: 0; font: 600 12px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.venue .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.venue button { font: 500 13px/1 var(--font-body); color: var(--ink); background: var(--chip); border: 1px solid var(--rule); border-radius: 4px; padding: 7px 10px; cursor: pointer; }
+.venue button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.venue .none { font-size: 12.5px; color: var(--muted); }
+.lrow { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.hint { margin: 0 0 0 26px; font-size: 12px; color: var(--muted); max-width: 60ch; }
+.linkbtn { font: 500 12px var(--font-body); background: none; border: 0; padding: 0; color: var(--cone); text-decoration: underline; cursor: pointer; }
+.layers h2 { margin-top: 4px; }
+/* race video beside the 3D view: right half on desktop, top strip on phones */
+.vid { position: absolute; top: 12px; right: 12px; width: min(46%, 620px); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.vid video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.vidbar { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 10px; font: 11px var(--font-data); color: var(--muted); flex-wrap: wrap; }
+.race.hasvid .legend { display: none; }
+.evlist { display: grid; gap: 10px; }
+.evlist figure { margin: 0; }
+.evlist video { width: 100%; border-radius: 4px; background: #000; display: block; }
+.evlist figcaption { font: 12px var(--font-body); color: var(--muted); margin-top: 3px; }
+@media (max-width: 760px) { .vid { left: 12px; right: 12px; top: auto; bottom: 52px; width: auto; } } tr.lap:hover td { background: var(--chip); } tr.lap.cur td { color: var(--cone); font-weight: 500; }
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 58vh auto; height: auto; }
+  .stage { height: 58vh; }
+  .panel { border-left: 0; border-top: 1px solid var(--rule); overflow: visible; }
+}
+
+/* ---- 2026-12 UI pass: glass overlays over the canvas, transport dock, collapsible panel, folds ---- */
+:root { --glass: color-mix(in srgb, var(--panel) 80%, transparent); --shadow: 0 6px 24px rgba(20, 30, 28, .16); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shadow: 0 6px 24px rgba(0, 0, 0, .45); } }
+:root[data-theme="dark"] { --shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.glass { background: var(--glass); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid var(--rule); border-radius: 10px; box-shadow: var(--shadow); }
+.app { transition: grid-template-columns .25s ease; }
+.app.collapsed { grid-template-columns: 1fr 0; }
+.app.collapsed .panel { visibility: hidden; border: 0; padding: 0; }
+.ptoggle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 22px; height: 64px; padding: 0; border-right: 0;
+  border-radius: 10px 0 0 10px; color: var(--muted); cursor: pointer; display: grid; place-items: center; z-index: 3; }
+.ptoggle:hover { color: var(--ink); }
+.app.collapsed .ptoggle svg { transform: rotate(180deg); }
+.bottombar { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); right: 34px; bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  display: flex; flex-wrap: wrap-reverse; gap: 8px; align-items: flex-end; pointer-events: none; z-index: 2; }
+.bottombar > * { pointer-events: auto; }
+.tools { display: flex; gap: 2px; padding: 3px; flex-wrap: wrap; }
+.tools button { font: 500 12.5px/1 var(--font-body); background: transparent; color: var(--ink); border: 0; border-radius: 7px; padding: 8px 10px; cursor: pointer; display: inline-flex; align-items: center; }
+.tools button:hover { background: var(--chip); }
+.tools button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.dock { flex: 1 1 420px; max-width: 760px; margin-left: auto; padding: 6px 12px 6px 6px; }
+.dock .tl { display: flex; align-items: center; gap: 10px; }
+.dock input[type=range] { flex: 1; min-width: 80px; accent-color: var(--cone); height: 22px; }
+.dock #clock, .dock #rClock { font: 500 13px var(--font-data); font-variant-numeric: tabular-nums; min-width: 4.6em; text-align: right; color: var(--ink); }
+.dock .seg { flex-wrap: nowrap; gap: 2px; }
+.dock .seg button { padding: 6px 7px; font: 500 12px/1 var(--font-data); background: transparent; border-color: transparent; }
+.dock .seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+body:not(.race) .raceOnly { display: none !important; }
+.pbtn { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; padding: 0; background: var(--cone); color: #fff; cursor: pointer;
+  display: grid; place-items: center; box-shadow: 0 2px 8px color-mix(in srgb, var(--cone) 45%, transparent); }
+.pbtn:hover { filter: brightness(1.08); }
+#play.pbtn { padding: 0; }
+.brand { display: flex; align-items: center; gap: 8px; font: 600 13px/1 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.brand span { flex: 1; }
+.keybtn { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--rule); background: var(--chip); color: var(--muted); font: 600 12px/1 var(--font-data); cursor: pointer; padding: 0; }
+.keys { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 18px; z-index: 5; font-size: 13px; min-width: 240px; }
+.keys dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 8px 0 0; }
+.keys dt { font: 500 12px var(--font-data); color: var(--cone); } .keys dd { margin: 0; color: var(--ink); }
+.legend { border-radius: 10px; background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--shadow); padding: 8px 10px; }
+.vid { border-radius: 10px; box-shadow: var(--shadow); }
+#status { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+  background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid var(--rule); border-radius: 999px; box-shadow: var(--shadow); color: var(--ink); max-width: 80%; }
+#status::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--cone); animation: spin .8s linear infinite; }
+#status.err::before { animation: none; border-color: var(--ins); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #status::before { animation: none; } .app { transition: none; } }
+/* race HUD */
+.hud { background: var(--glass); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); border-radius: 12px; box-shadow: var(--shadow);
+  grid-template-columns: auto auto auto; gap: 6px 18px; padding: 12px 16px; align-items: center; }
+.hud .ring { --v: 0; grid-row: span 2; position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; align-content: center;
+  background: conic-gradient(from 225deg, var(--cone) calc(var(--v) * 270deg), var(--rule) 0 270deg, transparent 0); }
+.hud .ring::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--panel); }
+.hud .ring > * { position: relative; } .hud .ring span { font-size: 10px; margin-top: 2px; }
+.hud .big { font-size: 38px; }
+.corners { grid-row: span 2; grid-template-columns: repeat(2, 26px); gap: 5px 8px; }
+.corner { width: 26px; height: 46px; border-radius: 5px; }
+.corner i { background: linear-gradient(var(--cone), color-mix(in srgb, var(--cone) 70%, var(--ink))); }
+/* folds */
+details.fold { border-top: 1px solid var(--rule); padding-top: 10px; }
+details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font: 600 15px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "+"; font: 500 16px/1 var(--font-data); color: var(--muted); }
+details.fold[open] > summary::after { content: "−"; }
+details.fold > summary:hover { color: var(--ink); }
+details.fold[open] > summary { margin-bottom: 8px; }
+details.fold > * + * { margin-top: 8px; }
+.layers input[type=checkbox] { accent-color: var(--cone); width: 15px; height: 15px; }
+.picker { border-radius: 10px; }
+.stats { border-radius: 8px; overflow: hidden; }
+.panel > * { flex-shrink: 0; }
+.sites button, .seg button, .venue button { border-radius: 6px; transition: background .12s; }
+@media (max-width: 760px) {
+  .ptoggle { display: none; }
+  .bottombar { right: max(12px, env(safe-area-inset-right, 0px)); }
+  .dock { flex-basis: 100%; }
+  .vid { bottom: 118px; }
+  .hud .ring { width: 72px; height: 72px; } .hud .big { font-size: 28px; }
+}
+@media (max-width: 760px) {   /* phones: compact overlays so the car stays visible */
+  .app { grid-template-rows: 64vh auto; } .stage { height: 64vh; }
+  .vid { left: auto; right: 8px; top: auto; bottom: 112px; width: 46%; } .vidbar { display: none; }
+  .hud { left: 8px; top: 8px; padding: 8px 10px; gap: 4px 10px; }
+  .hud .ring { width: 62px; height: 62px; } .hud .ring::before { inset: 5px; } .hud .big { font-size: 22px; } .hud .val { font-size: 15px; }
+  .corners { grid-template-columns: repeat(2, 18px); gap: 4px 5px; } .corner { width: 18px; height: 30px; }
+  .legend { display: none; } #bFull { display: none !important; }
+  .bottombar { left: 8px; right: 8px; bottom: 8px; gap: 6px; }
+  .tools button { padding: 7px 8px; font-size: 12px; }
+  .dock { padding: 4px 8px 4px 4px; } .dock .tl { gap: 6px; } .pbtn { width: 34px; height: 34px; }
+  .dock .seg button { padding: 5px 4px; } .dock #clock, .dock #rClock { min-width: 0; font-size: 12px; }
+}
+</style>
+
+<div class="app">
+  <div class="stage">
+    <canvas id="gl" aria-label="3D point cloud of the course"></canvas>
+    <div id="status">Loading scan…</div>
+    <div class="legend" id="legend"><div id="legendTitle">Height above lowest point</div><div class="bar" id="legendBar"></div><div class="ends"><span id="legLo"></span><span id="legHi"></span></div></div>
+    <div class="hud" id="hud" hidden>
+      <div class="ring"><div class="big" id="hSpeed">0</div><span>km/h</span></div>
+      <div class="corners" aria-label="Suspension travel per corner">
+        <div class="corner"><i id="cFL"></i><span>FL</span></div><div class="corner"><i id="cFR"></i><span>FR</span></div>
+        <div class="corner"><i id="cRL"></i><span>RL</span></div><div class="corner"><i id="cRR"></i><span>RR</span></div>
+      </div>
+      <div><div class="val" id="hLap">–</div><span id="hLapL">lap</span></div><div><div class="val" id="hLapT">–</div>elapsed</div>
+      <div><div class="val" id="hSteer">–</div>steer</div><div><div class="val" id="hRpm">–</div>rear wheel rpm</div>
+      <div id="hBrakeBox" hidden><div class="val" id="hBrake">–</div>brake</div>
+    </div>
+    <div class="vid" id="vidBox" hidden>
+      <video id="raceVid" muted playsinline preload="auto"></video>
+      <div class="vidbar"><span id="vidTitle"></span><span id="vidState"></span><button id="vidJump" class="linkbtn">Jump to video</button></div>
+    </div>
+    <div class="bottombar">
+      <div class="tools glass" role="toolbar" aria-label="Camera">
+        <button id="vTop">Top view</button><button id="vOblique">Oblique</button><button id="vFollow" aria-pressed="false">Follow walker</button>
+      <span id="raceCams" hidden style="display:contents"><button id="cChase" aria-pressed="true">Chase cam</button><button id="cOrbit" aria-pressed="false">Orbit car</button><button id="cWheel" aria-pressed="false">Wheel cam</button></span>
+        <button id="bFull" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
+      <div class="dock glass">
+        <div class="tl scanOnly"><button id="play" class="pbtn" aria-label="Play"></button><input id="scrub" type="range" min="0" max="1000" value="1000" aria-label="Replay time"><span id="clock">00:00</span></div>
+        <div class="tl raceOnly"><button id="rPlay" class="pbtn" aria-label="Play"></button><input id="rScrub" type="range" min="0" max="10000" value="0" aria-label="Race time"><span id="rClock">0:00:00</span><div class="seg" id="rRate" role="group" aria-label="Playback speed"><button data-r="1">1×</button><button data-r="4" aria-pressed="true">4×</button><button data-r="16">16×</button><button data-r="64">64×</button></div></div>
+      </div>
+    </div>
+    <button class="ptoggle glass" id="bPanel" title="Hide panel (P)" aria-label="Hide side panel" aria-expanded="true"><svg viewBox="0 0 10 16" width="9" height="14" aria-hidden="true"><path d="M3 2l5 6-5 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+    <div class="keys glass" id="keys" hidden>
+      <b>Keyboard</b>
+      <dl><dt>Space</dt><dd>play / pause</dd><dt>← →</dt><dd>step 5 s (Shift: 30 s)</dd><dt>[ ]</dt><dd>slower / faster (race)</dd>
+      <dt>1 2 3</dt><dd>chase / orbit / wheel cam</dd><dt>T  O</dt><dd>top / oblique view</dd><dt>F</dt><dd>follow walker</dd><dt>P</dt><dd>hide panel</dd><dt>?</dt><dd>this help</dd></dl>
+    </div>
+  </div>
+  <aside class="panel">
+    <div class="brand"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 2l6.5 15h-13z" fill="var(--cone)"/><path d="M6.4 11.5h7.2M5.2 14.3h9.6" stroke="var(--panel)" stroke-width="1.3"/></svg>
+      <span>Baja Course Scans</span><button class="keybtn" id="bKeys" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button></div>
+    <div class="picker">
+      <label><span>Location</span><select id="selVenue" aria-label="Location"></select></label>
+      <label><span>Session</span><select id="selSession" aria-label="Session"></select></label>
+      <label><span>Show</span><select id="selView" aria-label="What to show"></select></label>
+      <button id="mScan" hidden></button><button id="mRace" hidden></button>
+      <div class="others" id="otherVenues" hidden></div>
+    </div>
+    <div>
+      <div class="kicker" id="kicker">Baja SAE · dual VLP-16 backpack · LiDAR-inertial SLAM</div>
+      <h1 id="siteName">Course scan</h1>
+      <p class="sub" id="siteSub"></p>
+    </div>
+    <section id="raceSec" hidden>
+      <div class="stats">
+        <div class="stat"><b id="rLaps">–</b><span id="rLapsL">laps</span></div>
+        <div class="stat"><b id="rKm">–</b><span>km driven</span></div>
+        <div class="stat"><b id="rBest">–</b><span id="rBestL">best lap</span></div>
+      </div>
+      <div><canvas id="lapChart" height="120" style="width:100%;height:120px;display:block;border:1px solid var(--rule);border-radius:4px;background:var(--panel)" aria-label="Speed and steering over the current lap"></canvas>
+        <p class="note" style="margin-top:4px"><span class="swatch inline" style="background:var(--cone)"></span>speed <span class="swatch inline" style="background:var(--gps);margin-left:8px"></span>steering <span class="swatch inline" style="background:var(--good);margin-left:8px"></span>front-left travel</p></div>
+      <h2 id="lapsH">Laps</h2>
+      <div class="tablewrap" style="max-height:260px;overflow-y:auto"><table id="lapTable"></table></div>
+      <details class="fold"><summary>Data sources</summary>
+      <div class="tablewrap"><table id="srcTable"></table></div>
+      <p class="note" id="raceNote"></p></details>
+    </section>
+    <div class="stats scanOnly">
+      <div class="stat"><b id="sDist">–</b><span>km walked</span></div>
+      <div class="stat"><b id="sDur">–</b><span>minutes</span></div>
+      <div class="stat"><b id="sPts">–</b><span>M points shown</span></div>
+    </div>
+    <section class="scanOnly">
+      <h2>Replay the walk</h2>
+      <p class="note">Points appear when the scanner first saw them. Use the play bar under the view, or drag it back to watch the map build along the route.</p>
+    </section>
+    <section class="layers">
+      <h2>Surfaces</h2>
+      <div class="lrow"><label><input type="checkbox" id="lPts" checked><span class="swatch" style="background:var(--muted)"></span>LiDAR point map</label>
+        <p class="hint">Every scanned surface, colored by the setting below.</p>
+        <div class="seg" id="colorMode" role="group" aria-label="Point color">
+          <button data-m="4" id="mRun" hidden>Which day</button><button data-m="3" id="mCam" hidden>Camera color</button><button data-m="0" aria-pressed="true">Height</button><button data-m="1">Return intensity</button><button data-m="2">Time seen</button>
+        </div>
+        <label class="timeline" for="psize"><span class="note" style="min-width:5.5em">Point size</span><input id="psize" type="range" min="1" max="8" step="0.5" value="2.5"></label></div>
+      <div class="lrow" id="lWorldRow" hidden><label><input type="checkbox" id="lWorld"><span class="swatch" style="background:var(--good)"></span><span id="lWorldLabel">Textured ground surface</span></label>
+        <p class="hint">Continuous ground painted from the camera frames, with trees and structures from the LiDAR mesh. Also saved as GLB/OBJ tiles.</p></div>
+      <div class="lrow" id="lSplatRow" hidden><label><input type="checkbox" id="lSplat"><span class="swatch" style="background:var(--cone)"></span><span id="lSplatLabel">Gaussian splats</span></label>
+        <p class="hint">Photoreal view of one 90 s stretch of trail. <button id="goSplat" class="linkbtn">Fly there</button></p></div>
+      <div class="lrow" id="lMeshRow" hidden><label><input type="checkbox" id="lMesh"><span class="swatch" style="background:var(--both)"></span><span id="lMeshLabel">Surface mesh from LiDAR</span></label>
+        <p class="hint">Poisson reconstruction of the point map.</p></div>
+      <div class="lrow" id="lDenseRow" hidden><label><input type="checkbox" id="lDense"><span class="swatch" style="background:var(--gps)"></span>Dense mesh from RealSense depth</label>
+        <p class="hint">2.5 cm multi-view depth fusion within 4 m of the walked line.</p></div>
+      <div id="ovRows"></div>
+      <h2>Paths</h2>
+      <label><input type="checkbox" id="lSlam" checked><span class="swatch" style="background:var(--cone)"></span><span id="lSlamLabel">SLAM trajectory (this work)</span></label>
+      <label><input type="checkbox" id="lGps"><span class="swatch" style="background:var(--gps)"></span>Raw GNSS fixes</label>
+      <label><input type="checkbox" id="lIns"><span class="swatch" style="background:var(--ins)"></span>Onboard INS solution (as logged)</label>
+      <div id="msLayer" hidden>
+        <h2 style="margin-top:6px">Comparison</h2>
+        <label><input type="checkbox" id="lMs"><span class="swatch" style="background:linear-gradient(90deg,#2e9d5a,#e0b030,#d0402c)"></span><span id="lMsLabel">Metashape model, best-fit aligned</span></label>
+        <div class="seg" id="msMode" role="group" aria-label="Metashape model color" style="margin:6px 0 0 26px">
+          <button data-m="0" aria-pressed="true">Gap to LiDAR</button><button data-m="1">Its own colors</button><button data-m="2" id="msOnly">Hide LiDAR</button>
+        </div>
+      </div>
+    </section>
+    <section id="evSec" class="scanOnly" hidden>
+      <h2>Event videos</h2>
+      <div id="evList" class="evlist"></div>
+      <p class="note" id="evNote"></p>
+    </section>
+    <details id="metricsSec" class="scanOnly fold" hidden>
+      <summary>Map sharpness by method</summary>
+      <div class="tablewrap"><table id="metrics"></table></div>
+      <p class="note">Same raw scans, different poses. Entropy and plane thickness are measured on the stitched point cloud; lower means walls, tree trunks and ground line up across passes. GNSS deviation is the horizontal gap to the raw receiver track.</p>
+    </details>
+    <details id="changeSec" class="scanOnly fold" hidden>
+      <summary>Two days compared</summary>
+      <div class="tablewrap"><table id="changeTable"></table></div>
+      <p class="note">Both walks were mapped independently, georeferenced by their own GNSS, then registered map-to-map. Surface seen on only one day includes parked trailers, vehicles and people, and ground covered by only one walk.</p>
+    </details>
+    <details id="benchSec" class="scanOnly fold" hidden>
+      <summary>How accurate is it</summary>
+      <div class="tablewrap"><table id="bench"></table></div>
+      <p class="note" id="benchNote"></p>
+    </details>
+    <details id="msSec" class="scanOnly fold" hidden>
+      <summary>Against the 2024 Metashape model</summary>
+      <div class="tablewrap"><table id="msTable"></table></div>
+      <p class="note">Each Metashape chunk covered about 33 s of walking. Cameras were matched to the SLAM trajectory by image timestamp and fitted with a similarity transform. The merged model was then fitted to the LiDAR map with scale-aware ICP, its best possible alignment.</p>
+    </details>
+    <details id="camSec" class="scanOnly fold" hidden>
+      <summary>Camera calibration checks</summary>
+      <div class="tablewrap"><table id="camTable"></table></div>
+      <p class="note">Intrinsics are the D455 factory calibration read from the RealSense recording. The camera pose on the rig was solved from the old Metashape camera poses, checked against the camera's own gyro, and its offset refined by registering RealSense depth to the LiDAR map.</p>
+    </details>
+    <details id="budgetSec" class="scanOnly fold" hidden>
+      <summary>Data kept at each stage</summary>
+      <div class="tablewrap"><table id="budget"></table></div>
+    </details>
+    <p class="note scanOnly" id="method"></p>
+  </aside>
+</div>
+
+<script>
+window.VENUES = [
+  { name: 'Butler, PA', when: 'October 2024', tz: 'America/New_York', scans: [{ id: 'butler', label: 'Course walk' }],
+    races: [], noRace: 'No 2024 car log on the NAS; the 2023 car logged only 1 Hz GPS.' },
+  { name: 'Michigan', when: 'September 2024', tz: 'America/Detroit', scans: [{ id: 'mich_endurance', label: 'Endurance course' }, { id: 'mich_dynamics', label: 'Dynamics area' }, { id: 'michigan', label: 'Both days' }],
+    races: [{ id: 'mich_endurance_race', site: 'mich_endurance', label: 'Endurance race · Sep 15' }, { id: 'mich_dynamics_events', site: 'mich_dynamics', label: 'Dynamics events · Sep 14' }] },
+  { name: 'Pennsylvania', when: 'May 2024', tz: 'America/New_York', scans: [{ id: 'penn_endurance', label: 'Endurance course' }, { id: 'penn_dynamics', label: 'Dynamics area' }, { id: 'penn', label: 'Both days' }],
+    races: [{ id: 'penn_endurance_race', site: 'penn_endurance', label: 'Endurance race · May 19' }],
+    videos: [{ id: 'penn_vid_maneuverability', site: 'penn_dynamics', src: 'penn_dyn_maneuverability.mp4', label: 'Maneuverability (team video)' },
+             { id: 'penn_vid_hillclimb', site: 'penn_dynamics', src: 'penn_dyn_hillclimb.mp4', label: 'Hill climb (team video)' },
+             { id: 'penn_vid_suspension', site: 'penn_dynamics', src: 'penn_dyn_suspension.mp4', label: 'Suspension & traction (team video)' }] },
+  { name: 'Arizona', when: 'May 2025', tz: 'America/Phoenix', scans: [{ id: 'arizona', label: 'Whole course: both May 3 walks in one frame, moving objects removed' },
+            { id: 'arizona_dynamics', label: 'Dynamics walk only (May 3 morning, GNSS-anchored)' }, { id: 'arizona_endurance', label: 'Endurance course walk only (May 3 evening, aligned)' }],
+    races: [{ id: 'arizona_endurance_race', site: 'arizona', label: 'Endurance race · May 4' },
+            { id: 'arizona_maneuverability', site: 'arizona', label: 'Maneuverability · May 3 (2 runs, on-car video)' }] },
+];
+// published copies are one artifact per venue (256 MB cap): publish_venue.py sets ONLY_VENUE and the sibling links
+if (window.ONLY_VENUE) window.VENUES = window.VENUES.filter(v => v.name.startsWith(window.ONLY_VENUE));
+window.SITES = window.VENUES.flatMap(v => v.scans.map(s => ({ ...s, label: v.name + ' · ' + s.label })));
+window.RACES = window.VENUES.flatMap(v => v.races.map(r => ({ ...r, label: v.name + ' · ' + r.label })));
+window.EVIDS = window.VENUES.flatMap(v => (v.videos || []).map(r => ({ ...r, label: v.name + ' · ' + r.label })));
+window.METHOD ='Two VLP-16s and an Inertial Sense IMU, self-calibrated from the data (clock offset, LiDAR-to-LiDAR and LiDAR-to-IMU). Gyro-deskewed GICP odometry feeds a GTSAM factor graph with IMU preintegration, GNSS (after receiver convergence, trailer time excluded) and verified loop closures. Points shown at 12 cm spacing.';
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const SITES = window.SITES || [];
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 5000);
+camera.up.set(0, 0, 1);
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.screenSpacePanning = true; controls.maxPolarAngle = Math.PI * 0.495;
+
+// Ramps: height = earth to canopy; time = early (cool) to late (warm)
+const RAMPS = {
+  light: [[0.36,0.30,0.20],[0.55,0.46,0.27],[0.42,0.52,0.30],[0.20,0.42,0.30],[0.13,0.28,0.30]],
+  dark:  [[0.62,0.50,0.33],[0.80,0.66,0.38],[0.58,0.74,0.42],[0.35,0.70,0.52],[0.55,0.82,0.86]],
+  time:  [[0.20,0.36,0.75],[0.25,0.62,0.66],[0.56,0.72,0.35],[0.92,0.62,0.22],[0.86,0.27,0.20]]
+};
+const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+const vsh = `
+attribute float inten; attribute float tn; attribute vec3 rgbc; attribute float tagv;
+uniform vec3 cBoth; uniform vec3 cA; uniform vec3 cB;
+uniform vec3 lo; uniform vec3 hi; uniform float size; uniform float tcut; uniform int mode; uniform vec2 zr;
+uniform vec3 r0; uniform vec3 r1; uniform vec3 r2; uniform vec3 r3; uniform vec3 r4;
+uniform vec3 t0; uniform vec3 t1; uniform vec3 t2; uniform vec3 t3; uniform vec3 t4; uniform float dark; uniform float onlyRgb;
+varying vec3 vc; varying float vis;
+vec3 ramp(float x, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e){ x = clamp(x,0.,1.)*4.;
+  if (x<1.) return mix(a,b,x); if (x<2.) return mix(b,c,x-1.); if (x<3.) return mix(c,d,x-2.); return mix(d,e,x-3.); }
+void main(){
+  vec3 p = mix(lo, hi, position);
+  vis = step(tn, tcut + 0.0001);
+  float h = (p.z - zr.x) / (zr.y - zr.x);
+  float it = inten;
+  if (mode == 0) vc = ramp(h, r0,r1,r2,r3,r4) * (0.75 + 0.5*it);
+  else if (mode == 1) { float g = pow(it, 0.6); vc = dark > .5 ? vec3(0.25 + 0.75*g, 0.24 + 0.72*g, 0.22 + 0.62*g) : vec3(0.85 - 0.75*g, 0.84 - 0.74*g, 0.80 - 0.70*g); }
+  else if (mode == 2) vc = ramp(tn, t0,t1,t2,t3,t4);
+  else if (mode == 4) { float g = tagv * 255.0; vc = g < 0.5 ? cBoth : (g < 1.5 ? cA : (g < 2.5 ? cB : cBoth * 0.45)); vc *= (0.8 + 0.3*it); }
+  else { vc = (rgbc.r + rgbc.g + rgbc.b > 0.0) ? rgbc : ramp(h, r0,r1,r2,r3,r4) * (0.35 + 0.25*it);
+         if (onlyRgb > 0.5 && rgbc.r + rgbc.g + rgbc.b == 0.0) vis = 0.0; }   // over the textured ground: camera-coloured points only
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = clamp(size * 60.0 / -mv.z, 1.0, size * 3.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+const fsh = `varying vec3 vc; varying float vis; void main(){ if (vis < 0.5) discard; gl_FragColor = vec4(vc, 1.0); }`;
+const uni = { onlyRgb:{value:0}, lo:{value:new THREE.Vector3()}, hi:{value:new THREE.Vector3()}, size:{value:2.5}, tcut:{value:1}, mode:{value:0}, zr:{value:new THREE.Vector2(0,1)}, dark:{value:0},
+  cBoth:{value:new THREE.Color()}, cA:{value:new THREE.Color()}, cB:{value:new THREE.Color()} };
+['r','t'].forEach(k => [0,1,2,3,4].forEach(i => uni[k+i] = {value:new THREE.Vector3()}));
+const mat = new THREE.ShaderMaterial({ vertexShader: vsh, fragmentShader: fsh, uniforms: uni });
+
+let cloud = null, lines = {}, marker = null, meta = null, follow = false, msCloud = null, surf = null, dense = null;
+scene.add(new THREE.HemisphereLight(0xf2f4f0, 0x5a5242, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(0.4, -0.3, 1); scene.add(sun);
+// Metashape overlay: deviation from the LiDAR map (green < 0.25 m, amber ~1 m, red > 2 m) or the model's own colours
+const msUni = { lo:{value:new THREE.Vector3()}, hi:{value:new THREE.Vector3()}, size:{value:2.5}, mode:{value:0} };
+const msMat = new THREE.ShaderMaterial({ uniforms: msUni, vertexShader: `
+attribute float dev; attribute vec3 mcol; uniform vec3 lo; uniform vec3 hi; uniform float size; uniform int mode; varying vec3 vc;
+void main(){ vec3 p = mix(lo, hi, position); float d = dev * 4.0;
+  vec3 g = vec3(0.18,0.62,0.35), y = vec3(0.88,0.69,0.19), r = vec3(0.82,0.25,0.17);
+  vc = mode == 1 ? mcol : (d < 1.0 ? mix(g, y, smoothstep(0.15, 1.0, d)) : mix(y, r, smoothstep(1.0, 2.5, d)));
+  vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = clamp(size * 60.0 / -mv.z, 1.0, size * 3.0); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vc; void main(){ gl_FragColor = vec4(vc, 1.0); }` });
+function setMode(m) { uni.mode.value = m; document.querySelectorAll('#colorMode button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.m === m)); updateLegend(); }
+function applyTheme() {
+  const d = isDark(); uni.dark.value = d ? 1 : 0;
+  scene.background = new THREE.Color(css('--ground'));
+  const r = d ? RAMPS.dark : RAMPS.light;
+  r.forEach((c, i) => uni['r'+i].value.set(...c)); RAMPS.time.forEach((c, i) => uni['t'+i].value.set(...c));
+  for (const [k, v] of Object.entries({ slam:'--cone', slam2:'--run2', gps:'--gps', ins:'--ins' })) if (lines[k]) lines[k].material.color.set(css(v));
+  uni.cBoth.value.set(css('--both')); uni.cA.value.set(css('--cone')); uni.cB.value.set(css('--run2'));
+  if (marker) marker.material.color.set(css('--cone'));
+  updateLegend();
+}
+function grad(stops) { return 'linear-gradient(90deg,' + stops.map((c, i) => `rgb(${c.map(v => Math.round(v*255)).join(',')}) ${i*25}%`).join(',') + ')'; }
+function updateLegend() {
+  const m = uni.mode.value;
+  if (!meta) return;
+  if (m === 0) { $('legendTitle').textContent = 'Height above lowest point'; $('legendBar').style.background = grad(isDark() ? RAMPS.dark : RAMPS.light); $('legLo').textContent = '0 m'; $('legHi').textContent = (meta.z_range[1] - meta.z_range[0]).toFixed(0) + ' m'; }
+  else if (m === 1) { $('legendTitle').textContent = 'LiDAR return intensity'; $('legendBar').style.background = isDark() ? 'linear-gradient(90deg,#403d38,#fff5dc)' : 'linear-gradient(90deg,#d9d6cc,#1a1c1a)'; $('legLo').textContent = 'low'; $('legHi').textContent = 'high'; }
+  else if (m === 4) { $('legendTitle').textContent = `Both days · ${meta.runs[0]} only · ${meta.runs[1]} only`; $('legendBar').style.background = `linear-gradient(90deg, ${css('--both')} 0 33%, ${css('--cone')} 33% 66%, ${css('--run2')} 66%)`; $('legLo').textContent = ''; $('legHi').textContent = ''; }
+  else if (m === 3) { $('legendTitle').textContent = 'RealSense color; dim = not in camera view'; $('legendBar').style.background = grad(isDark() ? RAMPS.dark : RAMPS.light).replace(/rgb\((\d+),(\d+),(\d+)\)/g, (s, r, g, b) => `rgb(${r*0.45|0},${g*0.45|0},${b*0.45|0})`); $('legLo').textContent = 'low'; $('legHi').textContent = 'high'; }
+  else { $('legendTitle').textContent = 'When first seen'; $('legendBar').style.background = grad(RAMPS.time); $('legLo').textContent = '0:00'; $('legHi').textContent = fmt(meta.duration_s); }
+}
+const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function mkLine(arr, cssVar, dashed) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr.flatMap(r => [r[0], r[1], r[2] + 0.6]), 3));
+  const m = dashed ? new THREE.LineDashedMaterial({ color: css(cssVar), dashSize: 3, gapSize: 2 }) : new THREE.LineBasicMaterial({ color: css(cssVar) });
+  const l = new THREE.Line(g, m); if (dashed) l.computeLineDistances(); return l;
+}
+function mkDots(arr, cssVar) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr.flatMap(r => [r[0], r[1], r[2] + 0.6]), 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ color: css(cssVar), size: 4, sizeAttenuation: false }));
+}
+// Point data ships as raw bytes in a PNG's RGB channels (alpha 255); decode without colour management.
+async function readPngBlob(url, nbytes) {
+  // published copies split blobs over 15 MB by pixel rows into name.p0.png, name.p1.png, ... (window.SPLIT: name -> parts)
+  const base = url.split('?')[0], parts = (window.SPLIT || {})[base];
+  const urls = parts ? Array.from({ length: parts }, (_, k) => base.replace(/\.png$/, `.p${k}.png`)) : [url];
+  const out = new Uint8Array(nbytes); let j = 0;
+  for (const u of urls) {
+    const bmp = await createImageBitmap(await (await fetch(u, { cache: 'no-cache' })).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });  // revalidate: data changes on republish
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
+    const px = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+    for (let i = 0; j < nbytes && i < px.length; i += 4) { out[j++] = px[i]; if (j < nbytes) out[j++] = px[i + 1]; if (j < nbytes) out[j++] = px[i + 2]; }
+  }
+  return out.buffer;
+}
+// ---- Gaussian splats: per-splat data in a float texture, instanced quads, EWA projection, worker depth sort ----
+const SPLAT_VS = `
+precision highp float; precision highp int;
+in float sidx; uniform highp sampler2D stex; uniform int texW; uniform vec2 viewport; uniform vec2 focal;
+out vec4 vColor; out vec2 vPos;
+vec4 fetch(int k) { return texelFetch(stex, ivec2(k % texW, k / texW), 0); }
+void main() {
+  int b = int(sidx) * 3; vec4 t0 = fetch(b), t1 = fetch(b + 1), t2 = fetch(b + 2);
+  vec4 cam = modelViewMatrix * vec4(t0.xyz, 1.0); float d = -cam.z;
+  vec4 clip = projectionMatrix * cam;
+  if (d < 0.2 || abs(clip.x) > 1.3 * clip.w || abs(clip.y) > 1.3 * clip.w) { gl_Position = vec4(0, 0, 2, 1); return; }
+  mat3 Vk = mat3(t1.x, t1.y, t1.z, t1.y, t1.w, t2.x, t1.z, t2.x, t2.y);
+  mat3 R = mat3(modelViewMatrix); mat3 Sc = R * Vk * transpose(R);
+  vec3 j0 = vec3(focal.x / d, 0.0, focal.x * cam.x / (d * d)), j1 = vec3(0.0, focal.y / d, focal.y * cam.y / (d * d));
+  float a = dot(j0, Sc * j0) + 0.3, bb = dot(j0, Sc * j1), c = dot(j1, Sc * j1) + 0.3;
+  float mid = 0.5 * (a + c), rad = length(vec2(0.5 * (a - c), bb)), l1 = mid + rad, l2 = mid - rad;
+  if (l2 <= 0.0) { gl_Position = vec4(0, 0, 2, 1); return; }
+  vec2 v1 = abs(bb) < 1e-6 ? (a >= c ? vec2(1, 0) : vec2(0, 1)) : normalize(vec2(bb, l1 - a));
+  vec2 ax1 = min(sqrt(2.0 * l1), 1024.0) * v1, ax2 = min(sqrt(2.0 * l2), 1024.0) * vec2(-v1.y, v1.x);  // CCW basis keeps quad winding
+  float col = t0.w; vColor = vec4(mod(floor(col / 65536.0), 256.0), mod(floor(col / 256.0), 256.0), mod(col, 256.0), t2.z * 255.0) / 255.0;
+  vPos = position.xy * 2.0;
+  gl_Position = clip + vec4((vPos.x * ax1 + vPos.y * ax2) / viewport * 2.0 * clip.w, 0.0, 0.0);
+}`;
+const SPLAT_FS = `
+precision highp float; in vec4 vColor; in vec2 vPos; layout(location = 0) out highp vec4 fragColor;
+void main() { float A = -dot(vPos, vPos); if (A < -4.0) discard; float al = exp(A) * vColor.a; if (al < 1.0 / 255.0) discard; fragColor = vec4(vColor.rgb, al); }`;
+let splat = null, sortWorker = null, lastSortKey = '', sorting = false;
+async function loadSplatLayer(id) {
+  const Sm = meta.splat, n = Sm.n, b = new Uint8Array(await readPngBlob(id + '_splat.png', n * 17));
+  const texW = 2048, rows = Math.ceil(n * 3 / texW), data = new Float32Array(texW * rows * 4), pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const p = [0, 1, 2].map(k => Sm.lo[k] + (b[k * n + i] | (b[(3 + k) * n + i] << 8)) / 65535 * (Sm.hi[k] - Sm.lo[k]));
+    const s = [6, 7, 8].map(k => Math.exp(Sm.smin + b[k * n + i] / 255 * (Sm.smax - Sm.smin)));
+    let [w, x, y, z] = [9, 10, 11, 12].map(k => (b[k * n + i] - 127.5) / 127.5); const qn = Math.hypot(w, x, y, z) || 1; w /= qn; x /= qn; y /= qn; z /= qn;
+    const R = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+    const M = [0, 1, 2].map(r => [0, 1, 2].map(cI => R[r * 3 + cI] * s[cI]));            // R * S
+    const C = (r, cI) => M[r][0] * M[cI][0] + M[r][1] * M[cI][1] + M[r][2] * M[cI][2]; // (RS)(RS)^T
+    const o = i * 12;
+    data[o] = p[0]; data[o + 1] = p[1]; data[o + 2] = p[2]; data[o + 3] = b[13 * n + i] * 65536 + b[14 * n + i] * 256 + b[15 * n + i];
+    data[o + 4] = C(0, 0); data[o + 5] = C(0, 1); data[o + 6] = C(0, 2); data[o + 7] = C(1, 1);
+    data[o + 8] = C(1, 2); data[o + 9] = C(2, 2); data[o + 10] = b[16 * n + i] / 255;
+    pos[i * 3] = p[0]; pos[i * 3 + 1] = p[1]; pos[i * 3 + 2] = p[2];
+  }
+  const tex = new THREE.DataTexture(data, texW, rows, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const order = new Float32Array(n); for (let i = 0; i < n; i++) order[i] = i;
+  g.setAttribute('sidx', new THREE.InstancedBufferAttribute(order, 1)); g.instanceCount = n;
+  const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SPLAT_VS, fragmentShader: SPLAT_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { stex: { value: tex }, texW: { value: texW }, viewport: { value: new THREE.Vector2() }, focal: { value: new THREE.Vector2() } } });
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.visible = false; scene.add(m);
+  if (sortWorker) sortWorker.terminate();
+  sortWorker = new Worker(URL.createObjectURL(new Blob([`
+    let pos; onmessage = e => {
+      if (e.data.pos) { pos = e.data.pos; return; }
+      const v = e.data.view, n = pos.length / 3, dz = new Float32Array(n); let mn = Infinity, mx = -Infinity;
+      for (let i = 0; i < n; i++) { const z = v[2] * pos[3 * i] + v[6] * pos[3 * i + 1] + v[10] * pos[3 * i + 2] + v[14]; dz[i] = z; if (z < mn) mn = z; if (z > mx) mx = z; }
+      const B = 65536, cnt = new Uint32Array(B), sc = (B - 1) / Math.max(mx - mn, 1e-6), key = new Uint16Array(n);
+      for (let i = 0; i < n; i++) { const k = ((dz[i] - mn) * sc) | 0; key[i] = k; cnt[k]++; }
+      for (let i = 1; i < B; i++) cnt[i] += cnt[i - 1];
+      const out = new Float32Array(n); for (let i = n - 1; i >= 0; i--) out[--cnt[key[i]]] = i;  // ascending z = farthest first
+      postMessage(out, [out.buffer]); };`], { type: 'text/javascript' })));
+  sortWorker.postMessage({ pos });
+  sortWorker.onmessage = e => { const a = m.geometry.attributes.sidx; a.array.set(e.data); a.needsUpdate = true; sorting = false; };
+  return m;
+}
+function updateSplat() {
+  if (!splat || !splat.visible) return;
+  const sz = renderer.getSize(new THREE.Vector2());
+  splat.material.uniforms.viewport.value.set(sz.x, sz.y);
+  splat.material.uniforms.focal.value.set(camera.projectionMatrix.elements[0] * sz.x / 2, camera.projectionMatrix.elements[5] * sz.y / 2);
+  camera.updateMatrixWorld(); const v = camera.matrixWorldInverse.elements;
+  const key = Array.from(v).map(x => x.toFixed(2)).join(',');
+  if (key !== lastSortKey && !sorting) { lastSortKey = key; sorting = true; sortWorker.postMessage({ view: Float32Array.from(v) }); }
+}
+let splatView = 0;
+function flyToSplat() {  // cycle through real camera poses from the walk (the views the splats were trained to reproduce)
+  const vs = meta.splat.views;
+  if (!vs) { const c = meta.splat.start; controls.target.set(c[0], c[1], c[2]); camera.position.set(c[0] - 8, c[1] - 8, c[2] + 6); controls.update(); return; }
+  const v = vs[splatView++ % vs.length]; camera.position.set(...v.pos); controls.target.set(...v.look); controls.update();
+}
+// Textured terrain tiles: positions (uint16 planes), UVs (uint16 planes), uint32 index planes + a JPEG orthotexture each
+let world = null;
+async function loadWorldTiles(id) {
+  if (meta.world.fmt === 2) return loadWorldTiles2();
+  const grp = world, loader = new THREE.TextureLoader();
+  for (const t of meta.world.tiles) {
+    if (grp !== world) return;  // site switched while loading
+    const nv = t.nv, nf = t.nf, b = new Uint8Array(await readPngBlob(`${t.file}.png`, nv * 10 + nf * 12));
+    const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(nf * 3);
+    for (let k = 0; k < 3; k++) { const sc = (t.hi[k] - t.lo[k]) / 65535; for (let i = 0; i < nv; i++) pos[i * 3 + k] = t.lo[k] + (b[k * nv + i] | (b[(3 + k) * nv + i] << 8)) * sc; }
+    for (let k = 0; k < 2; k++) for (let i = 0; i < nv; i++) uv[i * 2 + k] = (b[(6 + k) * nv + i] | (b[(8 + k) * nv + i] << 8)) / 65535;
+    const fo = nv * 10, ni = nf * 3;
+    for (let i = 0; i < ni; i++) idx[i] = b[fo + i] | (b[fo + ni + i] << 8) | (b[fo + 2 * ni + i] << 16) | (b[fo + 3 * ni + i] << 24);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    const tex = loader.load(`${t.file}.jpg?v=${meta.ver || 0}`); tex.anisotropy = 8;
+    grp.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })));
+  }
+}
+// Lean world tiles (fmt 2): uint16 everything; terrain + textured, then above-ground objects with vertex colours.
+// Tiles stream in nearest-first from wherever the camera is looking.
+let showObj = true;   // LiDAR-mesh trees/structures on the world tiles; hidden when the coloured points show them instead
+function setObj(v) { showObj = v; if (world) world.traverse(o => { if (o.userData.obj) o.visible = v; }); }
+async function loadWorldTiles2() {
+  const grp = world, loader = new THREE.TextureLoader(), objMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  await LOCALP;      // served from this PC: full-resolution tiles (3000 px textures, 0.2 m surface) from viewer_local/world
+  const WS = (LOCAL && meta.world_local && meta.world_local.tiles.length) ? meta.world_local : meta.world, pre = WS.base || '';
+  const todo = WS.tiles.slice();
+  const q16 = (b, o, n, k, comps) => { const a = new Uint16Array(n * comps); for (let c = 0; c < comps; c++) for (let i = 0; i < n; i++) a[i * comps + c] = b[o + c * n + i] | (b[o + (comps + c) * n + i] << 8); return a; };
+  while (todo.length) {
+    if (grp !== world) return;
+    const tg = controls.target; todo.sort((a, b) => Math.hypot(b.c[0] - tg.x, b.c[1] - tg.y) - Math.hypot(a.c[0] - tg.x, a.c[1] - tg.y));
+    const t = todo.pop(), nv = t.nv, nf = t.nf, onv = t.onv || 0, onf = t.onf || 0;
+    const b = new Uint8Array(await readPngBlob(`${pre}${t.file}.png`, nv * 10 + nf * 6 + onv * 9 + onf * 6));
+    const qp = q16(b, 0, nv, 0, 3), quv = q16(b, nv * 6, nv, 0, 2), qi = q16(b, nv * 10, nf * 3, 0, 1);
+    const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
+    for (let i = 0; i < nv * 3; i++) { const k = i % 3; pos[i] = t.lo[k] + qp[i] / 65535 * (t.hi[k] - t.lo[k]); }
+    for (let i = 0; i < nv * 2; i++) uv[i] = quv[i] / 65535;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(qi, 1)); g.computeVertexNormals();
+    const tex = loader.load(`${pre}${t.file}.jpg?v=${meta.ver || 0}`); tex.anisotropy = 16;
+    grp.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex })));
+    if (onv) {
+      const o = nv * 10 + nf * 6, op = q16(b, o, onv, 0, 3), oi = q16(b, o + onv * 9, onf * 3, 0, 1), P = new Float32Array(onv * 3), C = new Uint8Array(onv * 3);
+      for (let i = 0; i < onv * 3; i++) { const k = i % 3; P[i] = t.olo[k] + op[i] / 65535 * (t.ohi[k] - t.olo[k]); }
+      for (let c = 0; c < 3; c++) for (let i = 0; i < onv; i++) C[i * 3 + c] = b[o + onv * 6 + c * onv + i];
+      const og = new THREE.BufferGeometry(); og.setAttribute('position', new THREE.BufferAttribute(P, 3)); og.setAttribute('color', new THREE.BufferAttribute(C, 3, true));
+      og.setIndex(new THREE.BufferAttribute(oi, 1)); og.computeVertexNormals();
+      const om = new THREE.Mesh(og, objMat); om.userData.obj = true; om.visible = showObj; grp.add(om);
+    }
+  }
+}
+// Point overlays (meta.overlays): obstacles above the ground, moving things removed from the map. Byte planes
+// x/y/z lo, x/y/z hi (uint16 over the overlay box), r, g, b. Loaded the first time they are switched on.
+const ovMat = (lo, hi) => new THREE.ShaderMaterial({ uniforms: { lo: { value: new THREE.Vector3(...lo) }, hi: { value: new THREE.Vector3(...hi) }, size: uni.size },
+  vertexShader: `attribute vec3 col; uniform vec3 lo; uniform vec3 hi; uniform float size; varying vec3 vc;
+  void main(){ vc = col; vec4 mv = modelViewMatrix * vec4(mix(lo, hi, position), 1.0); gl_PointSize = clamp(size * 70.0 / -mv.z, 1.5, size * 3.5); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vc; void main(){ gl_FragColor = vec4(vc, 1.0); }` });
+let overlays = {};
+function buildOverlays(id) {
+  for (const o of Object.values(overlays)) if (o.obj) { scene.remove(o.obj); o.obj.geometry.dispose(); }
+  overlays = {};
+  $('ovRows').innerHTML = (meta.overlays || []).map(o => `<div class="lrow"><label><input type="checkbox" id="ov_${o.key}"><span class="swatch" style="background:${o.swatch}"></span>${o.label}</label><p class="hint">${o.hint}</p></div>`).join('');
+  for (const o of meta.overlays || []) { overlays[o.key] = { ...o, site: id, obj: null, want: false }; $('ov_' + o.key).onchange = e => setOverlay(o.key, e.target.checked); }
+}
+async function setOverlay(key, on) {
+  const o = overlays[key]; if (!o) return; o.want = on; if ($('ov_' + key)) $('ov_' + key).checked = on;
+  if (on && !o.obj && !o.loading) {
+    o.loading = true; const n = o.n, b = new Uint8Array(await readPngBlob(`${o.site}_${o.key}.png`, n * 9));
+    if (overlays[key] !== o) return;
+    const q = new Uint16Array(n * 3), c = new Uint8Array(n * 3);
+    for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { q[i * 3 + k] = b[k * n + i] | (b[(3 + k) * n + i] << 8); c[i * 3 + k] = b[(6 + k) * n + i]; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q, 3, true)); g.setAttribute('col', new THREE.BufferAttribute(c, 3, true));
+    o.obj = new THREE.Points(g, ovMat(o.lo, o.hi)); o.obj.frustumCulled = false; scene.add(o.obj);
+  }
+  if (o.obj) o.obj.visible = o.want;
+}
+// Packed triangle mesh: vertex planes (x/y/z lo, x/y/z hi, r, g, b) then 4 byte-planes of uint32 indices
+async function loadMeshLayer(id, key) {
+  const parts = meta[key].parts || [{ ...meta[key], file: key }], grp = new THREE.Group();
+  for (const P of parts) grp.add(await loadMeshPart(id, P));
+  grp.visible = false; scene.add(grp); return grp;
+}
+async function loadMeshPart(id, M) {
+  const nv = M.nv, nf = M.nf, mb = new Uint8Array(await readPngBlob(`${id}_${M.file}.png`, nv * 9 + nf * 12));
+  const pos = new Float32Array(nv * 3), col = new Uint8Array(nv * 3), idx = new Uint32Array(nf * 3);
+  for (let k = 0; k < 3; k++) { const sc = (M.hi[k] - M.lo[k]) / 65535; for (let i = 0; i < nv; i++) { pos[i * 3 + k] = M.lo[k] + (mb[k * nv + i] | (mb[(3 + k) * nv + i] << 8)) * sc; col[i * 3 + k] = mb[(6 + k) * nv + i]; } }
+  const fo = nv * 9, ni = nf * 3;
+  for (let i = 0; i < ni; i++) idx[i] = mb[fo + i] | (mb[fo + ni + i] << 8) | (mb[fo + 2 * ni + i] << 16) | (mb[fo + 3 * ni + i] << 24);
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
+  sg.setIndex(new THREE.BufferAttribute(idx, 1)); sg.computeVertexNormals();
+  return new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+}
+async function loadSite(s) {
+  $('status').classList.remove('err'); $('status').hidden = false; $('status').textContent = 'Loading ' + s.label + '…';
+  curSite = s.id; if (mode === 'scan') { curHash = s.id; try { history.replaceState(null, '', '#' + s.id); } catch (e) {} } buildNav();
+  meta = await (await fetch(s.id + '.json', { cache: 'no-cache' })).json();
+  const n = meta.n;
+  const buf = await readPngBlob(s.id + '.png', n * 8);
+  if (cloud) { scene.remove(cloud); cloud.geometry.dispose(); }
+  Object.values(lines).forEach(l => scene.remove(l)); if (marker) scene.remove(marker);
+  const g = new THREE.BufferGeometry();
+  // byte planes: x lo, y lo, z lo, x hi, y hi, z hi, intensity, time-seen
+  const b8 = new Uint8Array(buf), q = new Uint16Array(n * 3);
+  for (let k = 0; k < 3; k++) { const lo = k * n, hi = (3 + k) * n; for (let i = 0; i < n; i++) q[i * 3 + k] = b8[lo + i] | (b8[hi + i] << 8); }
+  g.setAttribute('position', new THREE.BufferAttribute(q, 3, true));
+  g.setAttribute('inten', new THREE.BufferAttribute(b8.subarray(6 * n, 7 * n), 1, true));
+  g.setAttribute('tn', new THREE.BufferAttribute(b8.subarray(7 * n, 8 * n), 1, true));
+  const rgb = new Uint8Array(n * 3);
+  if (meta.has_rgb) {
+    const c8 = new Uint8Array(await readPngBlob(s.id + '_rgb.png', n * 3));
+    for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) rgb[i * 3 + k] = c8[k * n + i];
+  }
+  g.setAttribute('rgbc', new THREE.BufferAttribute(rgb, 3, true));
+  g.setAttribute('tagv', new THREE.BufferAttribute(meta.has_tag ? new Uint8Array(await readPngBlob(s.id + '_tag.png', n)) : new Uint8Array(n), 1, true));
+  $('mCam').hidden = !meta.has_rgb; $('mRun').hidden = !meta.has_tag;
+  $('lGps').closest('label').hidden = $('lIns').closest('label').hidden = !!meta.merged;
+  setMode(meta.has_tag ? 4 : meta.has_rgb ? 3 : 0);
+  for (const m of [surf, dense]) if (m) { scene.remove(m); m.traverse(o => o.geometry && o.geometry.dispose()); }
+  surf = dense = null;
+  $('lMeshRow').hidden = !meta.mesh; $('lDenseRow').hidden = !meta.dense; $('lMesh').checked = $('lDense').checked = false; $('lPts').checked = true;
+  if (meta.mesh) {
+    surf = await loadMeshLayer(s.id, 'mesh');
+    const nt = meta.mesh.tris || meta.mesh.nf;
+    $('lMeshLabel').textContent = `Surface mesh from LiDAR (Poisson, camera-colored, ${(nt / 1e6).toFixed(1)} M triangles)`;
+  }
+  if (meta.dense) dense = await loadMeshLayer(s.id, 'dense');
+  if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); }); world = null; }
+  $('lWorldRow').hidden = !meta.world; $('lWorld').checked = false;
+  if (meta.world) {
+    world = new THREE.Group(); world.visible = false; scene.add(world);
+    $('lWorldLabel').textContent = `Textured terrain, ${meta.world.tiles.length} tiles (camera-painted)`;
+    loadWorldTiles(s.id);  // streams in; does not block the rest of the page
+  }
+  buildOverlays(s.id);
+  if (splat) { scene.remove(splat); splat.geometry.dispose(); splat = null; }
+  $('lSplatRow').hidden = !meta.splat; $('lSplat').checked = false;
+  if (meta.splat) { splat = await loadSplatLayer(s.id);
+    $('lSplatLabel').textContent = `${meta.splat.label}${meta.splat.psnr ? ` · ${meta.splat.psnr.toFixed(1)} dB held-out` : ''}`; }
+  if (msCloud) { scene.remove(msCloud); msCloud.geometry.dispose(); msCloud = null; }
+  $('msLayer').hidden = !meta.ms; $('lMs').checked = false;
+  if (meta.ms) {
+    const m = meta.ms.n, mb = new Uint8Array(await readPngBlob(s.id + '_ms.png', m * 10)), mq = new Uint16Array(m * 3), mc = new Uint8Array(m * 3);
+    for (let k = 0; k < 3; k++) { for (let i = 0; i < m; i++) { mq[i * 3 + k] = mb[k * m + i] | (mb[(3 + k) * m + i] << 8); mc[i * 3 + k] = mb[(7 + k) * m + i]; } }
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(mq, 3, true));
+    mg.setAttribute('dev', new THREE.BufferAttribute(mb.subarray(6 * m, 7 * m), 1, true));
+    mg.setAttribute('mcol', new THREE.BufferAttribute(mc, 3, true));
+    msUni.lo.value.set(...meta.ms.lo); msUni.hi.value.set(...meta.ms.hi);
+    const pw = meta.ms.piecewise;
+    $('lMsLabel').textContent = pw ? `Metashape model, piecewise-aligned (${pw.tiles} tiles): ${Math.round(pw.after.within_0p25 * 100)}% within 25 cm of LiDAR, was ${Math.round(pw.before.within_0p25 * 100)}%`
+                                   : 'Metashape model, best-fit aligned';
+    msCloud = new THREE.Points(mg, msMat); msCloud.frustumCulled = false; msCloud.visible = false; scene.add(msCloud);
+  }
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...meta.lo.map((v, i) => (v + meta.hi[i]) / 2)), 1e5);
+  cloud = new THREE.Points(g, mat); cloud.frustumCulled = false; scene.add(cloud);
+  uni.lo.value.set(...meta.lo); uni.hi.value.set(...meta.hi); uni.zr.value.set(...meta.z_range);
+  lines.slam = mkLine(meta.traj, '--cone'); lines.gps = mkDots(meta.gps, '--gps'); lines.ins = mkLine(meta.ins, '--ins', true);
+  delete lines.slam2; if (meta.traj2) lines.slam2 = mkLine(meta.traj2, '--run2');
+  $('lSlamLabel').textContent = meta.merged ? `SLAM trajectories (${meta.runs[0]} orange, ${meta.runs[1]} teal)` : 'SLAM trajectory (this work)';
+  renderChange(meta);
+  Object.values(lines).forEach(l => scene.add(l)); syncLayers();
+  marker = new THREE.Mesh(new THREE.SphereGeometry(1.4, 16, 12), new THREE.MeshBasicMaterial({ color: css('--cone') })); scene.add(marker);
+  $('siteName').textContent = meta.name; $('siteSub').textContent = meta.subtitle;
+  $('sDist').textContent = (meta.path_m / 1000).toFixed(2); $('sDur').textContent = (meta.duration_s / 60).toFixed(0); $('sPts').textContent = (n / 1e6).toFixed(2);
+  renderMetrics(meta.metrics); renderReport(meta.report);
+  $('evSec').hidden = !meta.event_videos;
+  $('evList').innerHTML = (meta.event_videos || []).map(v => `<figure><video controls preload="metadata" src="${v.src}"></video><figcaption>${v.title}</figcaption></figure>`).join('');
+  $('evNote').textContent = meta.event_videos_note || ''; applyTheme(); viewTop(); setT(1);
+  if (mode === 'scan') { curView = meta.has_rgb ? 'cam' : 'height'; VIEWS.find(x => x.id === curView).apply(); }
+  buildNav();
+  $('status').hidden = true;
+}
+const LABELS = { gps_stitch: 'GNSS-stitched', frontend: 'LiDAR-inertial odometry', slam_gps: 'SLAM + GNSS', slam_full: 'SLAM + GNSS + loops' };
+function renderMetrics(m) {
+  $('metricsSec').hidden = !m; if (!m) return;
+  const keys = Object.keys(LABELS).filter(k => m[k]);
+  // sharpest map among methods that also stay georeferenced (within 3 m of GNSS on average)
+  const best = keys.filter(k => m[k].gps_dev_mean_m < 3).reduce((a, b) => m[a].mme < m[b].mme ? a : b);
+  $('metrics').innerHTML = '<tr><th>Poses from</th><th>Entropy</th><th>Plane cm</th><th>GNSS dev m</th></tr>' +
+    keys.map(k => `<tr class="${k === best ? 'best' : ''}"><td>${LABELS[k]}</td><td>${m[k].mme.toFixed(2)}</td><td>${m[k].plane_thickness_cm.toFixed(1)}</td><td>${m[k].gps_dev_mean_m.toFixed(1)}</td></tr>`).join('');
+}
+function syncLayers() { if (!lines.slam) return; lines.slam.visible = $('lSlam').checked; if (lines.slam2) lines.slam2.visible = $('lSlam').checked; lines.gps.visible = $('lGps').checked; lines.ins.visible = $('lIns').checked;
+  if (msCloud) msCloud.visible = $('lMs').checked; if (!$('lMs').checked) $('msOnly').setAttribute('aria-pressed', 'false');
+  if (surf) surf.visible = $('lMesh').checked; if (dense) dense.visible = $('lDense').checked; if (splat) splat.visible = $('lSplat').checked;
+  if (world) world.visible = $('lWorld').checked;
+  if (cloud) cloud.visible = $('lPts').checked && $('msOnly').getAttribute('aria-pressed') !== 'true'; }
+const f1 = (v, d = 1) => v == null ? '–' : (+v).toFixed(d);
+function renderReport(r) {
+  $('benchSec').hidden = $('msSec').hidden = $('budgetSec').hidden = $('camSec').hidden = true;
+  if (!r) return;
+  const acc = r.accuracy;
+  if (acc) {
+    $('benchSec').hidden = false;
+    const d = acc.drift_vs_outage, c = acc.uncertainty_calibration;
+    $('bench').innerHTML = `<tr><th>Check</th><th>Result</th><th>Reference</th></tr>
+      <tr><td>Error vs withheld GNSS, median</td><td>${f1(acc.holdout.median_m, 2)} m</td><td>receiver ±${f1(acc.holdout.gnss_hacc_median_m, 2)} m</td></tr>
+      <tr><td>Error vs withheld GNSS, 95th pct</td><td>${f1(acc.holdout.p95_m, 2)} m</td><td></td></tr>` +
+      Object.entries(d).filter(([k, v]) => v.n).map(([k, v]) => `<tr><td>&nbsp;&nbsp;after ${k} without GNSS</td><td>${f1(v.median_m, 2)} m</td><td>n=${v.n}</td></tr>`).join('') +
+      `<tr><td>Errors inside predicted 1σ / 2σ</td><td>${Math.round(c.within_1sigma * 100)}% / ${Math.round(c.within_2sigma * 100)}%</td><td>ideal 39% / 86%</td></tr>` +
+      (r.pass_consistency ? `<tr><td>Ground height between passes, median</td><td>${f1(r.pass_consistency.median_dz_m * 100, 0)} cm</td><td>${r.pass_consistency.revisited_cells.toLocaleString()} revisited 2 m cells</td></tr>
+       <tr><td>Revisited cells off by more than 1 m</td><td>${f1(r.pass_consistency.frac_over_1m * 100, 1)}%</td><td>includes moved vehicles, tents</td></tr>` : '');
+    $('benchNote').textContent = 'GNSS was withheld in alternating 3-minute blocks and the trajectory re-solved; errors are measured against the withheld fixes, so they include the receiver’s own noise. Predicted σ comes from the factor graph’s marginal covariance; more errors inside it than ideal means the stated uncertainty is conservative.';
+  }
+  const mc = r.metashape_chunks, mm = r.metashape_merged && r.metashape_merged[0], mo = r.metashape_model;
+  if (mc) {
+    $('msSec').hidden = false;
+    $('msTable').innerHTML = `<tr><th>Metashape output</th><th>vs SLAM</th></tr>
+      <tr><td>${mc.n_chunks} short chunks, camera path</td><td>${f1(mc.median_rmse_m * 100, 0)} cm median RMSE</td></tr>` +
+      (mm ? `<tr><td>Merged chunk, ${f1(mm.path_m / 1000, 1)} km camera path</td><td>${f1(mm.rmse_m, 1)} m RMSE, ${f1(mm.max_m, 0)} m max</td></tr>` : '') +
+      (mo ? `<tr><td>Merged model surface, median gap</td><td>${f1(mo.accuracy.median_m, 2)} m</td></tr>
+             <tr><td>Model surface within 25 cm of LiDAR</td><td>${Math.round(mo.accuracy.frac_within_0p25m * 100)}%</td></tr>
+             <tr><td>Model surface over 2 m off</td><td>${Math.round(mo.accuracy.frac_over_2m * 100)}%</td></tr>` +
+             (mo.local_tiles && mo.local_tiles.n ? `<tr><td>Same model refit per 60 m tile, median gap</td><td>${f1(mo.local_tiles.median_local_gap_m, 2)} m</td></tr>
+             <tr><td>Shift each tile needed, median / max</td><td>${f1(mo.local_tiles.median_tile_shift_m, 1)} / ${f1(mo.local_tiles.max_tile_shift_m, 0)} m</td></tr>` : '') : '');
+  }
+  const cam = r.camera;
+  $('camSec').hidden = !(cam && (cam.gyro_check || cam.dense_vs_lidar));
+  if (cam && !$('camSec').hidden) {
+    const g = cam.gyro_check, dv = cam.dense_vs_lidar, rows = [];
+    if (g) rows.push(['Camera rotation: image-based vs RealSense gyro', `${f1(g.R_body_color_angle_diff_deg, 1)}° apart`],
+                     ['Camera clock: images vs RealSense gyro', `${Math.round(Math.abs(g.cam_clock_offset_from_metashape - g.cam_clock_offset_from_gyro) * 1000)} ms apart`]);
+    if (cam.calib) rows.push(['Camera lever arm from the IMU', `${f1(cam.calib.lever_arm_m, 2)} m`]);
+    if (dv) rows.push(['RealSense depth vs LiDAR surface, median', `${f1(dv.median_m * 100, 1)} cm`], ['Depth points within 10 cm of LiDAR', `${Math.round(dv.within_10cm * 100)}%`]);
+    $('camTable').innerHTML = '<tr><th>Camera check</th><th>Result</th></tr>' + rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  }
+  const b = r.budget;
+  if (b) {
+    $('budgetSec').hidden = false;
+    const rows = [['LiDAR sweeps registered', `${f1(b.lidar_registered_pct, 1)}% of ${b.lidar_windows.toLocaleString()}`],
+      ['IMU log coverage', `${f1(b.imu_coverage_pct, 1)}%`], ['GNSS fixes used', `${f1(b.gnss_used_pct, 0)}% of ${b.gnss_fixes.toLocaleString()}`],
+      ['Loop closures verified', `${b.loops_accepted} of ${b.loop_candidates}`], ['Deskewed LiDAR points', `${f1(b.deskewed_points_M, 0)} M`],
+      ['Map voxels (8 cm)', `${f1(b.map_voxels_8cm_M, 0)} M, ${f1(b.map_voxels_seen_2plus_pct, 0)}% seen twice+`], ['Shown here', `${f1(b.viewer_points_M, 2)} M points`]];
+    if (b.viewer_points_camera_colored_pct != null) rows.push(['Shown points with camera color', `${f1(b.viewer_points_camera_colored_pct, 0)}%`]);
+    $('budget').innerHTML = '<tr><th>Stage</th><th>Kept</th></tr>' + rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  }
+}
+function center() { return new THREE.Vector3(...meta.lo.map((v, i) => (v + meta.hi[i]) / 2)); }
+function viewTop() { follow = false; $('vFollow').setAttribute('aria-pressed', 'false'); const c = center(); const span = Math.max(meta.hi[0] - meta.lo[0], meta.hi[1] - meta.lo[1]);
+  controls.target.copy(c); camera.position.set(c.x, c.y - 1, c.z + span * 0.95); controls.update(); }
+function viewOblique() { follow = false; $('vFollow').setAttribute('aria-pressed', 'false'); const c = center(); const span = Math.max(meta.hi[0] - meta.lo[0], meta.hi[1] - meta.lo[1]);
+  controls.target.copy(c); camera.position.set(c.x - span * 0.35, c.y - span * 0.55, c.z + span * 0.4); controls.update(); }
+function trajAt(f) { const tr = meta.traj2 ? meta.traj.concat(meta.traj2) : meta.traj, ts = f * meta.duration_s; let i = tr.findIndex(r => r[3] >= ts); if (i < 0) i = tr.length - 1; return tr[i]; }
+function renderChange(m) {
+  $('changeSec').hidden = !m.merged; if (!m.merged) return;
+  const c = m.change, al = m.align;
+  $('changeTable').innerHTML = `<tr><th>Surface in the shared area</th><th>Share</th></tr>
+    <tr><td><span class="swatch inline" style="background:var(--both)"></span>Seen on both days</td><td>${Math.round(c.both * 100)}%</td></tr>
+    <tr><td><span class="swatch inline" style="background:var(--cone)"></span>Only on ${m.runs[0]}</td><td>${Math.round(c.only_a * 100)}%</td></tr>
+    <tr><td><span class="swatch inline" style="background:var(--run2)"></span>Only on ${m.runs[1]}</td><td>${Math.round(c.only_b * 100)}%</td></tr>
+    <tr><td>Map-to-map correction after GNSS georeferencing</td><td>${Math.hypot(...al.shift_m).toFixed(2)} m, ${al.rot_deg.toFixed(2)}°</td></tr>`;
+}
+function setT(f) {
+  uni.tcut.value = f; $('scrub').value = Math.round(f * 1000); $('clock').textContent = fmt(f * meta.duration_s);
+  const p = trajAt(f); marker.position.set(p[0], p[1], p[2] + 0.6);
+  const cut = (tr) => Math.max(2, tr.findIndex(r => r[3] >= f * meta.duration_s) + 1 || tr.length);
+  if (lines.slam) lines.slam.geometry.setDrawRange(0, cut(meta.traj));
+  if (lines.slam2) lines.slam2.geometry.setDrawRange(0, f * meta.duration_s < meta.traj2[0][3] ? 0 : cut(meta.traj2));
+  if (follow) { const d = camera.position.clone().sub(controls.target); controls.target.copy(marker.position); camera.position.copy(marker.position).add(d); }
+}
+let playing = false, last = 0;
+$('play').onclick = () => { playing = !playing; setPB('play', playing ? 'Pause' : 'Play'); if (playing && uni.tcut.value >= 0.999) setT(0); };
+$('scrub').oninput = e => setT(e.target.value / 1000);
+$('psize').oninput = e => uni.size.value = +e.target.value;
+document.querySelectorAll('#colorMode button').forEach(b => b.onclick = () => setMode(+b.dataset.m));
+['lSlam', 'lGps', 'lIns', 'lMs', 'lPts', 'lMesh', 'lDense', 'lSplat', 'lWorld'].forEach(id => $(id).onchange = syncLayers);
+$('goSplat').onclick = () => { $('lSplat').checked = true; $('lPts').checked = false; syncLayers(); follow = false; flyToSplat(); };
+document.querySelectorAll('#msMode button').forEach(b => b.onclick = () => {
+  const m = +b.dataset.m;
+  if (m === 2) { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); if (on) $('lMs').checked = true; syncLayers(); return; }
+  document.querySelectorAll('#msMode button:not(#msOnly)').forEach(x => x.setAttribute('aria-pressed', x === b)); msUni.mode.value = m; $('lMs').checked = true; syncLayers(); });
+$('vTop').onclick = viewTop; $('vOblique').onclick = viewOblique;
+$('vFollow').onclick = () => { follow = !follow; $('vFollow').setAttribute('aria-pressed', follow);
+  if (follow) { controls.target.copy(marker.position); camera.position.copy(marker.position).add(new THREE.Vector3(-25, -25, 18)); } };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+function resize() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(r.height, 1); camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+// ================= Race replay: the team CAD car driven by the on-car INS, placed on the scanned course =================
+const RACES = window.RACES || [];
+let LOCAL = false; const LOCALP = (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? fetch('local/ping', { cache: 'no-store' }) : Promise.reject()).then(r => r.ok && r.text()).then(t => { LOCAL = t === 'local'; }).catch(() => {});
+let mode = 'scan', race = null, car = null, trail = null, raceT = 0, raceRate = 4, racePlaying = false, camMode = 'chase', curLap = -1;
+const lin2srgb = c => c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+async function loadVehicle() {
+  if (car) return car;
+  const R = await (await fetch('vehicle.json', { cache: 'no-cache' })).json();
+  let nb = 0; for (const g of R.groups) nb += g.nv * 6 + g.nf * 12;
+  const buf = await readPngBlob('vehicle.png', nb); let off = 0;
+  const mats = R.materials.map(m => new THREE.MeshStandardMaterial({ color: new THREE.Color(...m.color.map(lin2srgb)), metalness: Math.min(m.metal, 0.6), roughness: Math.max(m.rough, 0.35) }));
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const corners = R.wheels.map(w => { const hub = new THREE.Group(), steer = new THREE.Group(), spin = new THREE.Group();
+    hub.position.set(...w); hub.add(steer); steer.add(spin); root.add(hub); return { w, hub, steer, spin, links: [], ang: 0 }; });
+  for (const g of R.groups) {
+    const q = new Uint16Array(buf.slice(off, off + g.nv * 6)); off += g.nv * 6;
+    const idx = new Uint32Array(buf.slice(off, off + g.nf * 12)); off += g.nf * 12;
+    const pos = new Float32Array(g.nv * 3);
+    for (let i = 0; i < g.nv * 3; i++) { const k = i % 3; pos[i] = R.lo[k] + q[i] / 65535 * (R.hi[k] - R.lo[k]); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mesh = new THREE.Mesh(geo, mats[g.mat] || mats[6]);
+    if (g.kind === 'body') body.add(mesh);
+    else if (g.kind === 'link') { geo.translate(...g.pivot.map(v => -v)); mesh.position.set(...g.pivot); root.add(mesh);
+      corners[g.corner].links.push({ mesh, axis: new THREE.Vector3(...g.axis), lever: g.lever }); }
+    else { const c = corners[g.corner]; geo.translate(...c.w.map(v => -v)); (g.kind === 'spin' ? c.spin : c.steer).add(mesh); }
+    geo.computeVertexNormals();
+  }
+  car = { root, corners, R }; root.visible = false; scene.add(root); return car;
+}
+function raceCh(name) { return race.ch[name]; }
+function sampleRace(t) {   // linear interpolation of every channel at time t (s from session start)
+  const n = race.n, x = Math.min(Math.max(t * race.hz, 0), n - 1.001), i = Math.floor(x), f = x - i, o = {};
+  for (const [k, a] of Object.entries(race.ch)) o[k] = a[i] + (a[i + 1] - a[i]) * f;
+  const qa = new THREE.Quaternion(race.ch.q0[i], race.ch.q1[i], race.ch.q2[i], race.ch.q3[i]).normalize();
+  const qb = new THREE.Quaternion(race.ch.q0[i + 1], race.ch.q1[i + 1], race.ch.q2[i + 1], race.ch.q3[i + 1]).normalize();
+  o.quat = qa.slerp(qb, f); o.i = i; return o;
+}
+async function loadRace(r) {
+  mode = 'race'; document.body.classList.add('race'); $('mRace').setAttribute('aria-pressed', 'true'); $('mScan').setAttribute('aria-pressed', 'false');
+  curRace = r.id; buildNav();
+  const site = SITES.find(s => s.id === r.site);
+  if (!meta || meta._id !== r.site) { await loadSite(site); meta._id = r.site; }
+  curHash = r.id; try { history.replaceState(null, '', '#' + r.id); } catch (e) {}
+  $('status').hidden = false; $('status').textContent = 'Loading race data and car…';
+  const E = meta.race.find(x => x.file === r.id);
+  const nb = E.n * E.channels.length * 2, u = new Uint16Array(await readPngBlob(r.id + '.png', nb));
+  race = { ...E, ch: {} };
+  E.channels.forEach((c, k) => { const a = new Float32Array(E.n), sc = (c.hi - c.lo) / 65535; for (let i = 0; i < E.n; i++) a[i] = c.lo + u[k * E.n + i] * sc; race.ch[c.name] = a; });
+  await loadVehicle(); car.root.visible = true;
+  if (trail) { scene.remove(trail); trail.geometry.dispose(); }
+  // speed-coloured trail as segments (no connector across the gaps between event runs)
+  const st = 4, tp = [], tc = [], col = new THREE.Color();
+  for (let i = st; i < E.n; i += st) { const j = i - st, x = race.ch.x, y = race.ch.y, z = race.ch.z;
+    if (Math.hypot(x[i] - x[j], y[i] - y[j]) > 15) continue;
+    const v = Math.min(Math.abs(race.ch.speed[i]) / 14, 1); col.setHSL(0.62 - 0.62 * v, 0.85, isDark() ? 0.6 : 0.45);
+    tp.push(x[j], y[j], z[j] + 0.08, x[i], y[i], z[i] + 0.08); tc.push(col.r, col.g, col.b, col.r, col.g, col.b); }
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
+  trail = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55 })); scene.add(trail);
+  $('lSlam').checked = false; syncLayers(); if (marker) marker.visible = false; setT(1);
+  uni.size.value = 1.2; $('psize').value = 1.2;   // close-up chase views: finer points
+  curView = meta.world ? (meta.has_rgb ? 'worldpts' : 'world') : (meta.has_rgb ? 'cam' : 'height'); VIEWS.find(x => x.id === curView).apply();   // the car drives on the continuous textured surface
+  $('lSlam').checked = false; syncLayers(); buildNav();
+  const daq = E.channels.some(c => c.name.startsWith('brake'));
+  $('kicker').textContent = daq ? 'Baja SAE · on-car GoPro GPS + DAQ · team CAD model' : 'Baja SAE · on-car Inertial Sense INS · team CAD model';
+  $('hBrakeBox').hidden = !daq;
+  $('siteName').textContent = E.title; $('siteSub').textContent = `${meta.name} · started ${new Date(E.t0_utc).toLocaleString([], { dateStyle: 'medium', timeStyle: 'long', timeZone: (window.VENUES.find(v => v.races.some(x => x.id === r.id)) || {}).tz })}`;
+  $('rLaps').textContent = E.stats.laps; $('rKm').textContent = E.stats.distance_km.toFixed(1); $('rBest').textContent = fmt(E.stats.best_lap_s);
+  const medLap = E.lap_times.slice().sort((a, b) => a - b)[E.lap_times.length >> 1] || 0;
+  const valid = E.lap_valid || E.lap_times.map(lt => lt < 2 * medLap), runs = E.kind === 'runs';   // pit stops are not laps
+  const best = Math.min(...E.lap_times.filter((_, k) => valid[k]));
+  $('lapsH').textContent = runs ? 'Runs' : 'Laps'; $('rLapsL').textContent = runs ? 'runs' : 'laps'; $('rBestL').textContent = runs ? 'top speed' : 'best lap';
+  if (runs) $('rBest').textContent = Math.round(E.stats.top_speed_kmh) + ' km/h';
+  $('lapTable').innerHTML = (runs ? '<tr><th>Run</th><th>Length</th><th>Top speed</th><th>Starts</th></tr>' : '<tr><th>Lap</th><th>Time</th><th>vs best</th><th>Top speed</th></tr>') +
+    E.lap_times.map((lt, k) => `<tr class="lap" data-k="${k}"><td>${k + 1}</td><td>${fmt(lt)}</td>` + (runs
+      ? `<td>${Math.round(E.lap_top_kmh[k])} km/h</td><td>${hms(E.laps[k] / E.hz)}</td></tr>`
+      : valid[k] ? `<td>${lt === best ? 'best' : '+' + (lt - best).toFixed(1) + ' s'}</td><td>${Math.round(E.lap_top_kmh[k])} km/h</td></tr>`
+      : `<td colspan="2" class="muted">pit stop / driver change</td></tr>`)).join('');
+  document.querySelectorAll('#lapTable tr.lap').forEach(tr => tr.onclick = () => { raceT = E.laps[+tr.dataset.k] / E.hz; });
+  $('srcTable').innerHTML = '<tr><th>Signal</th><th>Source</th><th>How</th></tr>' + (E.sources || []).map(x =>
+    `<tr><td>${x.what}</td><td><span class="src ${x.status}">${x.status}</span></td><td>${x.how}</td></tr>`).join('');
+  $('raceNote').textContent = daq ? 'Position comes from the GoPro GPS on the car (10 Hz, slow drift removed against the scanned course); heading from the GPS track, pitch and roll from the scanned ground under the four tyres. ' +
+    'Suspension is measured: the four shock linear potentiometers on the DAQ (calibrated 1.1456 in per 1e6 counts, motion ratio 0.6 assumed), clock-aligned to the GoPro to ~0.05 s. ' +
+    'Steering is the rack sensor, scaled against the GPS turn rate. Brake is the hydraulic pressure sensor (relative). The video is the same GoPro, so it is exactly in sync. ' +
+    (E.kind === 'runs' ? 'Each run is one GoPro clip; the gaps between runs are cut to 3 s.' : 'Three stints: Tyler, Zatara, Tyler again; the gaps between them are cut to 10 s.') : 'Pose comes from the Inertial Sense IMX on the car (no RTK fix: a slow ~1 m drift was removed against the scanned course; where the car left the scanned area the ground is extrapolated). ' +
+    (E.teensy ? `Suspension is measured: the four shock potentiometers of the rear-box Teensy logger, placed on this replay by cross-correlating its wheel-speed hall counter with the INS speed (the logger has no real-time clock). ` +
+      `It covers ${Math.round(E.teensy.coverage * 100)}% of the replay; where SD files are missing, travel falls back to the ground height under each tyre. The pots were never calibrated, so the most compressed 0.5% of the day is drawn as 16 cm of bump. The rear wheel speed is the logger's hall counter; steering is the bicycle-model angle from yaw rate and speed.`
+    : 'The car rides on the scanned ground: suspension travel is the ground height under each tyre relative to the chassis attitude, so it shows terrain-driven articulation; ' +
+      'the car DAQ shock channels logged zeros for this session (the Michigan rear-box logger only recorded the dynamics day). Steering is the bicycle-model angle from yaw rate and speed; wheel speeds from speed and yaw rate (rear spool).');
+  raceT = E.laps.length > 1 ? E.laps[0] / E.hz : 0; setCam('chase'); $('status').hidden = true;
+  const vids = E.videos || [], vb = $('vidBox'), vel = $('raceVid');
+  vb.hidden = !vids.length; document.body.classList.toggle('hasvid', !!vids.length);
+  // served from this PC (viewer_server.py): full-length videos from /local; published copy: the clips that fit
+  vel.controls = false; vel.muted = true;
+  race.videos = (LOCAL && E.videos_local) ? E.videos_local : vids; race.video = race.videos[0] || null; vel.removeAttribute('src'); vel.load();
+  vb.hidden = !race.videos.length; document.body.classList.toggle('hasvid', !!race.videos.length);
+  if (race.video) raceT = race.video.start_s;
+}
+const hms = s => `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function setScanMode() {
+  mode = 'scan'; document.body.classList.remove('race'); $('mRace').setAttribute('aria-pressed', 'false'); $('mScan').setAttribute('aria-pressed', 'true');
+  if (car) car.root.visible = false; if (trail) trail.visible = false; racePlaying = false; setPB('rPlay', 'Play');
+  $('vidBox').hidden = true; document.body.classList.remove('hasvid'); $('raceVid').pause();
+  controls.enabled = true; $('lSlam').checked = true; $('kicker').textContent = 'Baja SAE · dual VLP-16 backpack · LiDAR-inertial SLAM';
+  if (meta) { $('siteName').textContent = meta.name; $('siteSub').textContent = meta.subtitle; syncLayers(); if (marker) marker.visible = true; viewTop(); }
+  buildNav();
+}
+function setCam(m) { camMode = m; ['cChase', 'cOrbit', 'cWheel'].forEach(id => $(id).setAttribute('aria-pressed', id === { chase: 'cChase', orbit: 'cOrbit', wheel: 'cWheel' }[m]));
+  controls.enabled = m === 'orbit'; if (m === 'orbit' && car) { controls.target.copy(car.root.position); camera.position.copy(car.root.position).add(new THREE.Vector3(-6, -6, 4)); } }
+const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+function updateRace(dt) {
+  if (!race || !car) return;
+  if (racePlaying) { raceT += dt * raceRate; if (raceT >= (race.n - 2) / race.hz) { raceT = (race.n - 2) / race.hz; racePlaying = false; setPB('rPlay', 'Play'); } }
+  const s = sampleRace(raceT), C = car.root;
+  const prev = C.position.clone();
+  C.position.set(s.x, s.y, s.z); C.quaternion.copy(s.quat);
+  const tr = [s.travel_FL, s.travel_FR, s.travel_RL, s.travel_RR].map(v => Math.max(-0.13, Math.min(0.16, v)));
+  const rpm = [s.rpm_FL, s.rpm_FR, s.rpm_R, s.rpm_R];
+  const dtr = racePlaying ? dt * raceRate : 0, al = 1 - Math.exp(-Math.max(dtr, dt) / 0.12);
+  car.corners.forEach((c, k) => {
+    c.tr = c.tr === undefined ? tr[k] : c.tr + (tr[k] - c.tr) * al;            // suspension responds over ~0.1 s, not per sample
+    c.hub.position.z = c.w[2] + c.tr;
+    c.steer.rotation.z = k < 2 ? s.steer : 0;                                     // front pair steers
+    const step = rpm[k] / 60 * 2 * Math.PI * dtr;
+    c.ang += Math.max(-0.35, Math.min(0.35, step)); c.spin.rotation.y = c.ang;  // cap per-frame spin: no strobing at speed
+    for (const L of c.links) L.mesh.quaternion.setFromAxisAngle(L.axis, -Math.atan2(c.tr, L.lever));
+  });
+  // HUD
+  $('hSpeed').textContent = Math.round(Math.abs(s.speed) * 3.6); $('hSpeed').parentElement.style.setProperty('--v', Math.min(Math.abs(s.speed) * 3.6 / 60, 1).toFixed(3));
+  $('hSteer').textContent = (s.steer * 180 / Math.PI).toFixed(0) + '°'; $('hRpm').textContent = Math.round(Math.abs(s.rpm_R));
+  if (s.brake_0 !== undefined) { const c = race.channels.find(c => c.name === 'brake_0'); $('hBrake').textContent = Math.round(Math.max(0, (s.brake_0 - c.lo) / (c.hi - c.lo)) * 100) + '%'; }
+  ['FL', 'FR', 'RL', 'RR'].forEach((c, k) => { const v = tr[k] / 0.16, el = $('c' + c); el.style.top = v > 0 ? (50 - v * 50) + '%' : '50%'; el.style.height = Math.abs(v) * 50 + '%'; });
+  const ix = raceT * race.hz; let lap = -1; for (let k = 0; k < race.laps.length - 1; k++) if (ix >= race.laps[k] && ix < race.laps[k + 1]) lap = k;
+  $('hLap').textContent = lap >= 0 ? `${lap + 1}/${race.laps.length - 1}` : '–'; $('hLapL').textContent = race.kind === 'runs' ? 'run' : 'lap'; $('hLapT').textContent = lap >= 0 ? fmt((ix - race.laps[lap]) / race.hz) : '–';
+  if (lap !== curLap) { curLap = lap; document.querySelectorAll('#lapTable tr.lap').forEach(tr => tr.classList.toggle('cur', +tr.dataset.k === lap)); }
+  drawLapChart(lap, ix); syncVideo();
+  $('rClock').textContent = hms(raceT); if (document.activeElement !== $('rScrub')) $('rScrub').value = Math.round(raceT / (race.n / race.hz) * 10000);
+  // cameras
+  const k = 1 - Math.exp(-dt * 4);
+  if (camMode === 'chase') {
+    const yaw = new THREE.Euler().setFromQuaternion(s.quat, 'ZYX').z;
+    tmpQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), yaw);
+    tmpV.set(-7.5, 0, 3.0).applyQuaternion(tmpQ).add(C.position);
+    if (camera.position.distanceTo(tmpV) > 40) { camera.position.copy(tmpV); controls.target.copy(C.position); }   // after a jump: snap
+    camera.position.lerp(tmpV, k); controls.target.lerp(C.position.clone().add(new THREE.Vector3(0, 0, 0.7)), Math.min(1, k * 2)); camera.lookAt(controls.target);
+  } else if (camMode === 'wheel') {
+    tmpV.set(0.3, 1.6, 0.55).applyQuaternion(s.quat).add(C.position); camera.position.copy(tmpV);
+    controls.target.copy(new THREE.Vector3(2.2, 0.55, 0.35).applyQuaternion(s.quat).add(C.position)); camera.lookAt(controls.target);
+  } else { const d = C.position.clone().sub(prev); camera.position.add(d); controls.target.add(d); }
+}
+function syncVideo() {   // the race video follows replay time: pick the clip covering it, seek on drift, play at the replay rate
+  const el = $('raceVid'); if (!race || !race.videos || !race.videos.length) return;
+  const cur = race.videos.find(v => raceT >= v.start_s && raceT < v.start_s + v.duration_s)
+           || race.videos.reduce((a, v) => Math.abs(v.start_s - raceT) < Math.abs(a.start_s - raceT) ? v : a);
+  if (cur !== race.video || !el.getAttribute('src')) { race.video = cur; el.src = cur.src; $('vidTitle').textContent = cur.title; el.title = cur.sync || ''; }
+  const V = race.video;
+  const vt = raceT - V.start_s, inside = vt >= 0 && vt < V.duration_s;
+  $('vidJump').hidden = inside; $('vidState').textContent = inside ? `video ${fmt(vt)} / ${fmt(V.duration_s)}` : (vt < 0 ? `video starts in ${fmt(-vt)}` : 'video ended');
+  if (!inside) { if (!el.paused) el.pause(); return; }
+  if (Math.abs(el.currentTime - vt) > 0.35 * Math.max(1, raceRate / 4)) el.currentTime = vt;
+  const r = Math.min(raceRate, 16);
+  if (racePlaying) { if (el.playbackRate !== r) el.playbackRate = r; if (el.paused) el.play().catch(() => {}); }
+  else if (!el.paused) el.pause();
+}
+let chartN = 0;
+function drawLapChart(lap, ix) {
+  if (chartN++ % 3) return;
+  const cv = $('lapChart'), w = cv.clientWidth, h = 120, dpr = Math.min(devicePixelRatio, 2);
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = h * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const a = lap >= 0 ? race.laps[lap] : Math.max(0, Math.floor(ix) - 1200), b = lap >= 0 ? race.laps[lap + 1] : Math.min(race.n - 1, a + 2400);
+  const X = i => (i - a) / Math.max(b - a, 1) * w;
+  g.strokeStyle = css('--rule'); g.lineWidth = 1; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  const series = [[race.ch.speed, v => h - 6 - Math.abs(v) / 15 * (h - 12), '--cone'], [race.ch.steer, v => h / 2 - v / 0.5 * (h / 2 - 6), '--gps'],
+                  [race.ch.travel_FL, v => h / 2 - Math.max(-0.16, Math.min(0.16, v)) / 0.16 * (h / 2 - 6), '--good']];
+  const step = Math.max(1, Math.floor((b - a) / w));
+  for (const [arr, Y, c] of series) { g.strokeStyle = css(c); g.lineWidth = 1.2; g.beginPath();
+    for (let i = a; i < b; i += step) { const x = X(i), y = Y(arr[i]); i === a ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+  g.strokeStyle = css('--ink'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(ix), 0); g.lineTo(X(ix), h); g.stroke();
+  g.fillStyle = css('--muted'); g.font = '10px ' + css('--font-data'); g.fillText('54 km/h', 4, 12); g.fillText(lap >= 0 ? (race.kind === 'runs' ? 'run ' : 'lap ') + (lap + 1) : 'between laps', w - 70, 12);
+}
+$('lapChart').onclick = e => { if (!race) return; const r = e.target.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+  const ix = raceT * race.hz; let lap = -1; for (let k = 0; k < race.laps.length - 1; k++) if (ix >= race.laps[k] && ix < race.laps[k + 1]) lap = k;
+  if (lap >= 0) raceT = (race.laps[lap] + f * (race.laps[lap + 1] - race.laps[lap])) / race.hz; };
+$('vidJump').onclick = () => { if (race && race.video) raceT = Math.max(race.video.start_s, Math.min(raceT, race.video.start_s + race.video.duration_s - 1)); };
+$('mScan').onclick = () => { setScanMode(); if (meta) { curHash = curSite; try { history.replaceState(null, '', '#' + curSite); } catch (e) {} } };
+$('mRace').onclick = () => { const r = RACES.find(x => x.id === curRace) || RACES[0]; if (r) loadRace(r).catch(e => { $('status').hidden = false; $('status').classList.add('err'); $('status').textContent = 'Could not load race: ' + e.message; }); };
+$('rPlay').onclick = () => { racePlaying = !racePlaying; setPB('rPlay', racePlaying ? 'Pause' : 'Play'); };
+$('rScrub').oninput = e => { if (race) raceT = e.target.value / 10000 * race.n / race.hz; };
+document.querySelectorAll('#rRate button').forEach(b => b.onclick = () => { raceRate = +b.dataset.r; document.querySelectorAll('#rRate button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+$('cChase').onclick = () => setCam('chase'); $('cOrbit').onclick = () => setCam('orbit'); $('cWheel').onclick = () => setCam('wheel');
+// venue navigation: scans or race sessions per venue, depending on the mode
+let curSite = null, curRace = null, curHash = '';
+const VIEWS = [
+  { id: 'cam', label: 'Camera-coloured point map', ok: m => m.has_rgb, apply: () => { setLayers({ lPts: 1, lWorld: 0, lSplat: 0, lMesh: 0, lDense: 0, lMs: 0 }); setMode(3); } },
+  { id: 'world', label: 'Textured ground surface', ok: m => m.world, apply: () => { setObj(true); setLayers({ lPts: 0, lWorld: 1, lSplat: 0, lMesh: 0, lDense: 0, lMs: 0 }); } },
+  { id: 'worldpts', label: 'Textured ground + coloured LiDAR points', ok: m => m.world, apply: () => { setObj(false); setLayers({ lPts: 1, lWorld: 1, lSplat: 0, lMesh: 0, lDense: 0, lMs: 0 }); uni.onlyRgb.value = 1; if (meta.has_rgb) setMode(3); } },
+  { id: 'splat', label: 'Gaussian splats (one trail section)', ok: m => m.splat, apply: () => { setLayers({ lPts: 0, lWorld: 0, lSplat: 1, lMesh: 0, lDense: 0, lMs: 0 }); if (mode === 'scan') { follow = false; flyToSplat(); } } },
+  { id: 'height', label: 'Point map by height', ok: () => true, apply: () => { setLayers({ lPts: 1, lWorld: 0, lSplat: 0, lMs: 0 }); setMode(0); } },
+  { id: 'days', label: 'Point map by day (both-days sites)', ok: m => m.has_tag, apply: () => { setLayers({ lPts: 1, lWorld: 0, lSplat: 0, lMs: 0 }); setMode(4); } },
+  { id: 'ms', label: 'Metashape model vs LiDAR', ok: m => m.ms, apply: () => setLayers({ lPts: 1, lWorld: 0, lSplat: 0, lMs: 1 }) },
+  { id: 'mesh', label: 'LiDAR surface mesh', ok: m => m.mesh, apply: () => setLayers({ lPts: 0, lWorld: 0, lSplat: 0, lMesh: 1, lMs: 0 }) },
+];
+function setLayers(o) { uni.onlyRgb.value = 0; for (const [k, v] of Object.entries(o)) if ($(k)) $(k).checked = !!v; syncLayers();
+  setOverlay('obstacles', !!o.lWorld); setOverlay('movers', false); }
+function sessionsOf(v) {
+  return [...v.scans.map(x => ({ id: x.id, label: 'Course scan · ' + x.label })), ...v.races.map(x => ({ id: x.id, label: 'Race replay · ' + x.label })),
+          ...(v.videos || []).map(x => ({ id: x.id, label: 'Event video · ' + x.label }))];
+}
+let curEvid = null;
+async function loadEventVideo(e) {   // an event video beside the scan of the area it was driven in (no car log for those days)
+  if (mode === 'race') setScanMode();
+  const s = SITES.find(x => x.id === e.site); if (!meta || meta._id !== e.site) { await loadSite(s); meta._id = e.site; }
+  curEvid = e.id; curHash = e.id; try { history.replaceState(null, '', '#' + e.id); } catch (er) {}
+  const vb = $('vidBox'), el = $('raceVid'); vb.hidden = false; document.body.classList.add('hasvid');
+  el.src = e.src; el.controls = true; el.muted = false; $('vidTitle').textContent = e.label; $('vidState').textContent = 'not synced: no car log for this day'; $('vidJump').hidden = true;
+  el.play().catch(() => {}); buildNav();
+}
+function buildNav() {   // three selectors: location -> session -> what to show
+  const cur = curEvid || (mode === 'race' ? curRace : curSite);
+  const ven = window.VENUES.find(v => sessionsOf(v).some(x => x.id === cur)) || window.VENUES[0];
+  $('selVenue').innerHTML = window.VENUES.map(v => `<option value="${v.name}" ${v === ven ? 'selected' : ''}>${v.name} · ${v.when}</option>`).join('');
+  $('selSession').innerHTML = sessionsOf(ven).map(x => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}>${x.label}</option>`).join('') +
+    (ven.races.length ? '' : `<option disabled>${ven.noRace || 'No race log'}</option>`);
+  if (meta) $('selView').innerHTML = VIEWS.filter(w => w.ok(meta)).map(w => `<option value="${w.id}" ${w.id === curView ? 'selected' : ''}>${w.label}</option>`).join('');
+}
+let curView = 'cam';
+$('selVenue').onchange = e => { const v = window.VENUES.find(x => x.name === e.target.value); const first = sessionsOf(v)[0]; if (first) route(first.id); };
+$('selSession').onchange = e => route(e.target.value);
+$('selView').onchange = e => { curView = e.target.value; const w = VIEWS.find(x => x.id === curView); if (w) w.apply(); };
+function route(id) {
+  const ev = window.EVIDS.find(x => x.id === id);
+  if (ev) return loadEventVideo(ev);
+  if (curEvid) { curEvid = null; $('vidBox').hidden = true; document.body.classList.remove('hasvid'); $('raceVid').pause(); $('raceVid').controls = false; }
+  const r = RACES.find(x => x.id === id), s = SITES.find(x => x.id === id);
+  const fail = e => { $('status').hidden = false; $('status').classList.add('err'); $('status').textContent = 'Could not load: ' + e.message; };
+  if (r) return loadRace(r).catch(fail);
+  if (s) { if (mode === 'race') setScanMode(); return loadSite(s).then(() => { meta._id = s.id; }).catch(fail); }
+}
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== curHash) route(h); });
+const syncRaceUI = () => { const on = mode === 'race'; $('raceSec').hidden = !on; $('hud').hidden = !on; $('raceCams').hidden = !on; $('vFollow').hidden = on; };
+
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((ts - last) / 1000, 0.1);
+  if (playing && meta && mode === 'scan') { let f = uni.tcut.value + dt * 60 / meta.duration_s; if (f >= 1) { f = 1; playing = false; setPB('play', 'Play'); } setT(f); }
+  syncRaceUI(); if (mode === 'race') updateRace(dt);
+  last = ts; if (controls.enabled) controls.update(); updateSplat(); renderer.render(scene, camera);
+}
+
+// ---- UI pass: icon play buttons, collapsible panel, fullscreen, keyboard ----
+const ICON_PLAY = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" fill="currentColor"/></svg>';
+function setPB(id, label) { const b = $(id); b.innerHTML = label === 'Pause' ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-label', label); b.title = label + ' (Space)'; }
+setPB('play', 'Play'); setPB('rPlay', 'Play');
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(canvas.parentElement);
+function togglePanel(force) {
+  const app = document.querySelector('.app'), on = force === undefined ? !app.classList.contains('collapsed') : force;
+  app.classList.toggle('collapsed', on); $('bPanel').setAttribute('aria-expanded', !on);
+  $('bPanel').title = on ? 'Show panel (P)' : 'Hide panel (P)'; $('bPanel').setAttribute('aria-label', on ? 'Show side panel' : 'Hide side panel');
+  try { localStorage.setItem('bajaPanel', on ? '0' : '1'); } catch (e) {}
+}
+$('bPanel').onclick = () => togglePanel();
+try { if (localStorage.getItem('bajaPanel') === '0' && innerWidth > 760) togglePanel(true); } catch (e) {}
+$('bFull').onclick = () => { const d = document; if (d.fullscreenElement) d.exitFullscreen().catch(() => {}); else (d.documentElement.requestFullscreen ? d.documentElement.requestFullscreen() : Promise.reject()).catch(() => {}); };
+if (!document.fullscreenEnabled) $('bFull').hidden = true;
+$('bKeys').onclick = () => { $('keys').hidden = !$('keys').hidden; };
+$('keys').onclick = () => { $('keys').hidden = true; };
+const RATES = [1, 4, 16, 64];
+addEventListener('keydown', e => {
+  const t = e.target, tag = t.tagName;
+  if (e.ctrlKey || e.metaKey || e.altKey || tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && !['range', 'checkbox'].includes(t.type))) return;
+  const k = e.key, race_ = mode === 'race' && race;
+  if (k === ' ') { if (tag === 'BUTTON') return; e.preventDefault(); (mode === 'race' ? $('rPlay') : $('play')).click(); }
+  else if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); const d = (k === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 30 : 5);
+    if (race_) raceT = Math.max(0, Math.min((race.n - 2) / race.hz, raceT + d)); else if (meta) setT(Math.max(0, Math.min(1, uni.tcut.value + d / meta.duration_s))); }
+  else if ((k === '[' || k === ']') && race_) { const i = Math.max(0, Math.min(3, RATES.indexOf(raceRate) + (k === ']' ? 1 : -1))); document.querySelector(`#rRate button[data-r="${RATES[i]}"]`).click(); }
+  else if (k === 'p' || k === 'P') togglePanel();
+  else if (k === 't' || k === 'T') $('vTop').click();
+  else if (k === 'o' || k === 'O') $('vOblique').click();
+  else if ((k === 'f' || k === 'F') && mode === 'scan') $('vFollow').click();
+  else if (race_ && '123'.includes(k) && k.length === 1) $(['cChase', 'cOrbit', 'cWheel'][+k - 1]).click();
+  else if (k === '?') $('keys').hidden = !$('keys').hidden;
+  else if (k === 'Escape') $('keys').hidden = true;
+});
+$('method').textContent = window.METHOD || '';
+resize(); requestAnimationFrame(loop);
+if (window.VENUE_URLS) { const o = $('otherVenues'); o.hidden = false;
+  o.innerHTML = 'Other venues: ' + Object.entries(window.VENUE_URLS).map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join(' · '); }
+buildNav(); route((RACES.find(r => r.id === location.hash.slice(1)) || window.EVIDS.find(r => r.id === location.hash.slice(1)) || SITES.find(x => x.id === location.hash.slice(1)) || SITES[0]).id);
+</script>
